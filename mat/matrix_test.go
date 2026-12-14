@@ -3,520 +3,700 @@ package mat_test
 import (
 	"testing"
 
-	"github.com/lattots/gonum/internal/util"
 	"github.com/lattots/gonum/mat"
 )
 
 func TestNew(t *testing.T) {
-	// Test case 1: Valid float matrix
-	validFloatMatrix := [][]float64{
-		{1.1, 2.2, 3.3},
-		{4.4, 5.5, 6.6},
-	}
-	expectedM := 2
-	expectedN := 3
+	t.Run("valid float matrix", func(t *testing.T) {
+		m := mustNew(t, [][]float64{
+			{1.1, 2.2, 3.3},
+			{4.4, 5.5, 6.6},
+		})
 
-	m1, err := mat.New(validFloatMatrix)
-	if err != nil {
-		t.Errorf("Error creating float matrix: %v", err)
-	}
+		if m.Stride != m.N {
+			t.Errorf("new matrix should be compact: Stride=%d, N=%d", m.Stride, m.N)
+		}
 
-	if m1.M != expectedM || m1.N != expectedN {
-		t.Errorf("Invalid dimensions. Want (%v x %v), Got (%v x %v)", expectedM, expectedN, m1.M, m1.N)
-	}
+		assertMat(t, m, [][]float64{
+			{1.1, 2.2, 3.3},
+			{4.4, 5.5, 6.6},
+		})
+	})
 
-	// Test case 2: Invalid matrix (nil)
-	var nilMatrix [][]float64
-	_, err = mat.New(nilMatrix)
-	if err == nil {
-		t.Error("Expected error for nil matrix, but got nil")
-	}
+	t.Run("valid integer matrix", func(t *testing.T) {
+		m := mustNew(t, [][]int{{1, 2}, {3, 4}})
+		assertMat(t, m, [][]int{{1, 2}, {3, 4}})
+	})
 
-	// Test case 3: Incomplete matrix (different row lengths)
-	incompleteMatrix := [][]float64{
-		{1.1, 2.2, 3.3},
-		{4.4, 5.5},
-	}
-	_, err = mat.New(incompleteMatrix)
-	if err == nil {
-		t.Error("Expected error for an incomplete matrix, but got nil")
-	}
+	t.Run("copies input", func(t *testing.T) {
+		src := [][]int{{1, 2}, {3, 4}}
+		m := mustNew(t, src)
 
-	// Test case 4: Valid integer matrix
-	validIntMatrix := [][]int{
-		{1, 2},
-		{3, 4},
-	}
-	expectedM = 2
-	expectedN = 2
+		src[0][0] = 99
 
-	m2, err := mat.New(validIntMatrix)
-	if err != nil {
-		t.Errorf("Error creating integer matrix: %v", err)
+		if m.At(1, 1) != 1 {
+			t.Errorf("modifying the source slice changed the matrix: got %v, want 1", m.At(1, 1))
+		}
+	})
+
+	errorCases := []struct {
+		name string
+		data [][]float64
+	}{
+		{"nil", nil},
+		{"no rows", [][]float64{}},
+		{"empty first row", [][]float64{{}, {1}}},
+		{"all rows empty", [][]float64{{}, {}}},
+		{"shorter second row", [][]float64{{1.1, 2.2, 3.3}, {4.4, 5.5}}},
+		{"longer second row", [][]float64{{1}, {2, 3}}},
 	}
 
-	if m2.M != expectedM || m2.N != expectedN {
-		t.Errorf("Invalid dimensions. Want (%v x %v), Got (%v x %v)", expectedM, expectedN, m2.M, m2.N)
+	for _, tc := range errorCases {
+		t.Run("error/"+tc.name, func(t *testing.T) {
+			if _, err := mat.New(tc.data); err == nil {
+				t.Errorf("expected an error for %s data", tc.name)
+			}
+		})
 	}
 }
 
-func TestNewZeroMatrix(t *testing.T) {
-	const (
-		rows    = 3
-		columns = 5
-	)
-
-	m, err := mat.Zeros[int](rows, columns)
-	if err != nil {
-		t.Errorf("Error creating zero integer matrix: %v", err)
+func TestZerosOnesRandomDimensions(t *testing.T) {
+	invalid := []struct{ m, n int }{
+		{0, 3}, {3, 0}, {0, 0}, {-1, 2}, {2, -1},
 	}
 
-	if m.M != rows || m.N != columns {
-		t.Error("Created matrices dimensions are wrong")
-	}
-
-	for _, val := range m.Data {
-		if val != 0 {
-			t.Errorf("Found non-zero value in matrix: %v", val)
+	for _, d := range invalid {
+		if _, err := mat.Zeros[int](d.m, d.n); err == nil {
+			t.Errorf("Zeros(%d, %d): expected an error", d.m, d.n)
+		}
+		if _, err := mat.Ones[int](d.m, d.n); err == nil {
+			t.Errorf("Ones(%d, %d): expected an error", d.m, d.n)
+		}
+		if _, err := mat.Random[float64](d.m, d.n); err == nil {
+			t.Errorf("Random(%d, %d): expected an error", d.m, d.n)
 		}
 	}
 }
 
-func TestNewOneMatrix(t *testing.T) {
-	const (
-		rows    = 3
-		columns = 5
-	)
-
-	m, err := mat.Ones[int](rows, columns)
+func TestZeros(t *testing.T) {
+	m, err := mat.Zeros[int](3, 5)
 	if err != nil {
-		t.Errorf("Error creating one integer matrix: %v", err)
+		t.Fatalf("Zeros returned an error: %v", err)
 	}
 
-	if m.M != rows || m.N != columns {
-		t.Error("Created matrices dimensions are wrong")
+	assertMat(t, m, [][]int{
+		{0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0},
+		{0, 0, 0, 0, 0},
+	})
+}
+
+func TestOnes(t *testing.T) {
+	m, err := mat.Ones[float32](2, 3)
+	if err != nil {
+		t.Fatalf("Ones returned an error: %v", err)
 	}
 
-	for _, val := range m.Data {
-		if val != 1 {
-			t.Errorf("Found non-zero value in matrix: %v", val)
+	assertMat(t, m, [][]float32{
+		{1, 1, 1},
+		{1, 1, 1},
+	})
+}
+
+func TestRandom(t *testing.T) {
+	t.Run("float64", func(t *testing.T) {
+		m, err := mat.Random[float64](10, 10)
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
 		}
+
+		if m.M != 10 || m.N != 10 || m.Stride != 10 || len(m.Data) != 100 {
+			t.Fatalf("wrong shape: M=%d N=%d Stride=%d len=%d", m.M, m.N, m.Stride, len(m.Data))
+		}
+
+		allEqual := true
+		for _, v := range m.Data {
+			if v < 0 || v >= 1 {
+				t.Errorf("value out of range [0, 1): %v", v)
+			}
+			if v != m.Data[0] {
+				allEqual = false
+			}
+		}
+
+		if allEqual {
+			t.Error("all 100 random values are identical")
+		}
+	})
+
+	t.Run("float32", func(t *testing.T) {
+		m, err := mat.Random[float32](5, 5)
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		for _, v := range m.Data {
+			if v < 0 || v >= 1 {
+				t.Errorf("value out of range [0, 1): %v", v)
+			}
+		}
+	})
+
+	t.Run("int", func(t *testing.T) {
+		m, err := mat.Random[int](5, 5)
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		for _, v := range m.Data {
+			if v != 0 && v != 1 {
+				t.Errorf("value out of range [0, 1]: %v", v)
+			}
+		}
+	})
+}
+
+func TestAtSet(t *testing.T) {
+	m := mustNew(t, [][]int{
+		{1, 2, 3},
+		{4, 5, 6},
+	})
+
+	if got := m.At(1, 1); got != 1 {
+		t.Errorf("At(1, 1): got %v, want 1", got)
+	}
+	if got := m.At(2, 1); got != 4 {
+		t.Errorf("At(2, 1): got %v, want 4", got)
+	}
+	if got := m.At(2, 3); got != 6 {
+		t.Errorf("At(2, 3): got %v, want 6", got)
+	}
+
+	m.Set(1, 3, 30)
+	m.Set(2, 2, 50)
+
+	assertMat(t, m, [][]int{
+		{1, 2, 30},
+		{4, 50, 6},
+	})
+
+	outOfBounds := []struct{ i, j int }{
+		{0, 1}, {1, 0}, {3, 1}, {1, 4}, {-1, 1}, {1, -1},
+	}
+
+	for _, idx := range outOfBounds {
+		expectPanic(t, "At out of bounds", func() { m.At(idx.i, idx.j) })
+		expectPanic(t, "Set out of bounds", func() { m.Set(idx.i, idx.j, 0) })
 	}
 }
 
-func TestAt(t *testing.T) {
-	data := [][]int{
-		{1, 2},
-		{3, 4},
+func TestSlice(t *testing.T) {
+	newParent := func(t *testing.T) *mat.Mat[int] {
+		return mustNew(t, [][]int{
+			{1, 2, 3, 4},
+			{5, 6, 7, 8},
+			{9, 10, 11, 12},
+		})
 	}
 
-	m, err := mat.New(data)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
+	t.Run("values", func(t *testing.T) {
+		m := newParent(t)
 
-	if m.At(1, 1) != 1 {
-		t.Errorf("Found wrong value at 1, 1. Want: %v\nGot: %v", m.Data[0], m.At(1, 1))
-	}
+		assertMat(t, m.Slice(1, 2, 2, 3), [][]int{{2, 3}, {6, 7}})
+		assertMat(t, m.Slice(2, 3, 3, 4), [][]int{{7, 8}, {11, 12}})
+		assertMat(t, m.Slice(1, 3, 1, 4), rowsOf(m))
+		assertMat(t, m.Slice(2, 2, 2, 2), [][]int{{6}})
+		assertMat(t, m.Slice(1, 3, 2, 2), [][]int{{2}, {6}, {10}})
+		assertMat(t, m.Slice(3, 3, 1, 4), [][]int{{9, 10, 11, 12}})
+	})
 
-	if m.At(2, 1) != 3 {
-		t.Errorf("Found wrong value at 2, 1. Want: %v\nGot: %v", m.Data[2], m.At(2, 1))
-	}
+	t.Run("write through view", func(t *testing.T) {
+		m := newParent(t)
+		v := m.Slice(2, 3, 2, 3)
+
+		v.Set(1, 1, 99)
+		if got := m.At(2, 2); got != 99 {
+			t.Errorf("write through view not visible in parent: got %v, want 99", got)
+		}
+
+		m.Set(3, 3, 42)
+		if got := v.At(2, 2); got != 42 {
+			t.Errorf("write to parent not visible in view: got %v, want 42", got)
+		}
+	})
+
+	t.Run("view bounds are enforced", func(t *testing.T) {
+		m := newParent(t)
+		v := m.Slice(1, 2, 1, 2)
+
+		expectPanic(t, "At outside view columns", func() { v.At(1, 3) })
+		expectPanic(t, "At outside view rows", func() { v.At(3, 1) })
+	})
+
+	t.Run("slice of a view", func(t *testing.T) {
+		m := newParent(t)
+		v := m.Slice(2, 3, 2, 4) // {{6, 7, 8}, {10, 11, 12}}
+
+		assertMat(t, v.Slice(1, 2, 2, 3), [][]int{{7, 8}, {11, 12}})
+	})
+
+	t.Run("invalid bounds", func(t *testing.T) {
+		cases := []struct {
+			name                               string
+			rowStart, rowEnd, colStart, colEnd int
+		}{
+			{"column end past N", 1, 2, 3, 5},
+			{"row end past M", 2, 4, 1, 1},
+			{"row start zero", 0, 1, 1, 1},
+			{"column start zero", 1, 1, 0, 1},
+			{"rows inverted", 2, 1, 1, 1},
+			{"columns inverted", 1, 1, 3, 2},
+		}
+
+		for _, tc := range cases {
+			m := newParent(t)
+			expectPanic(t, "Slice "+tc.name, func() {
+				m.Slice(tc.rowStart, tc.rowEnd, tc.colStart, tc.colEnd)
+			})
+		}
+	})
 }
 
 func TestMatrixString(t *testing.T) {
-	smallMatrix, err := mat.New([][]float64{
-		{1.1, 2.2, 3.3},
-		{4.4, 5.5, 6.6},
-		{7.7, 8.8, 9.9},
-	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
+	cases := []struct {
+		name string
+		m    interface{ String() string }
+		want string
+	}{
+		{
+			name: "small float",
+			m: mustNew(t, [][]float64{
+				{1.1, 2.2, 3.3},
+				{4.4, 5.5, 6.6},
+				{7.7, 8.8, 9.9},
+			}),
+			want: "3 x 3\n1.10 2.20 3.30\n4.40 5.50 6.60\n7.70 8.80 9.90\n",
+		},
+		{
+			name: "large float",
+			m: mustNew(t, [][]float64{
+				{1, 2, 3, 4, 5, 6, 7},
+				{2, 2, 3, 4, 5, 6, 7},
+				{3, 2, 3, 4, 5, 6, 7},
+				{4, 2, 3, 4, 5, 6, 7},
+			}),
+			want: "4 x 7\n1.00 2.00 ... 7.00\n2.00 2.00 ... 7.00\n...\n4.00 2.00 ... 7.00\n",
+		},
+		{
+			name: "few rows, many columns",
+			m: mustNew(t, [][]int{
+				{1, 2, 3, 4, 5},
+				{6, 7, 8, 9, 10},
+			}),
+			want: "2 x 5\n1 2 ... 5\n6 7 ... 10\n",
+		},
+		{
+			name: "many rows, few columns",
+			m: mustNew(t, [][]int{
+				{1, 2}, {3, 4}, {5, 6}, {7, 8}, {9, 10},
+			}),
+			want: "5 x 2\n1 2\n3 4\n...\n9 10\n",
+		},
+		{
+			name: "float32",
+			m:    mustNew(t, [][]float32{{0.5, -1.25}}),
+			want: "1 x 2\n0.50 -1.25\n",
+		},
+		{
+			name: "view",
+			m:    viewOf(t, [][]int{{2, 3}, {5, 6}}),
+			want: "2 x 2\n2 3\n5 6\n",
+		},
+		{
+			name: "large view",
+			m: viewOf(t, [][]int{
+				{1, 2, 3, 4},
+				{5, 6, 7, 8},
+				{9, 10, 11, 12},
+				{13, 14, 15, 16},
+			}),
+			want: "4 x 4\n1 2 ... 4\n5 6 ... 8\n...\n13 14 ... 16\n",
+		},
 	}
 
-	expectedString := "3 x 3\n1.10 2.20 3.30\n4.40 5.50 6.60\n7.70 8.80 9.90\n"
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			expectNoPanic(t, "String", func() { got = tc.m.String() })
 
-	resultString := smallMatrix.String()
-	if resultString != expectedString {
-		t.Errorf("Expected:\n%s\nGot:\n%s", expectedString, resultString)
-	}
-
-	largeMatrix, err := mat.New([][]float64{
-		{1, 2, 3, 4, 5, 6, 7},
-		{2, 2, 3, 4, 5, 6, 7},
-		{3, 2, 3, 4, 5, 6, 7},
-		{4, 2, 3, 4, 5, 6, 7},
-	})
-
-	expectedString = "4 x 7\n1.00 2.00 ... 7.00\n2.00 2.00 ... 7.00\n...\n4.00 2.00 ... 7.00\n"
-
-	resultString = largeMatrix.String()
-	if resultString != expectedString {
-		t.Errorf("Expected:\n%s\nGot:\n%s", expectedString, resultString)
+			if got != tc.want {
+				t.Errorf("Expected:\n%s\nGot:\n%s", tc.want, got)
+			}
+		})
 	}
 }
 
 func TestMatrixScale(t *testing.T) {
-	// Test case 1: Positive scalar
-	data1 := [][]float64{
-		{1.1, 2.2, 3.3},
-		{4.4, 5.5, 6.6},
-	}
-	scalar1 := 2.0
-	expectedData1 := [][]float64{
-		{2.2, 4.4, 6.6},
-		{8.8, 11.0, 13.2},
+	data := [][]float64{
+		{1.1, -2.2, 3.3},
+		{4.4, 5.5, -6.6},
 	}
 
-	m1, err := mat.New(data1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
+	cases := []struct {
+		name   string
+		scalar float64
+		want   [][]float64
+	}{
+		{"positive", 2, [][]float64{{2.2, -4.4, 6.6}, {8.8, 11.0, -13.2}}},
+		{"zero", 0, [][]float64{{0, 0, 0}, {0, 0, 0}}},
+		{"negative", -1, [][]float64{{-1.1, 2.2, -3.3}, {-4.4, -5.5, 6.6}}},
 	}
 
-	expected1, err := mat.New(expectedData1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mustNew(t, data)
+			assertMat(t, mat.Scale(m, tc.scalar), tc.want)
+			assertMat(t, m, data) // input unchanged
+		})
+
+		t.Run(tc.name+"/view", func(t *testing.T) {
+			var got *mat.Mat[float64]
+			expectNoPanic(t, "Scale", func() { got = mat.Scale(viewOf(t, data), tc.scalar) })
+			if got != nil {
+				assertMat(t, got, tc.want)
+			}
+		})
 	}
 
-	result1 := mat.Scale(m1, scalar1)
-
-	if !util.EqualMatrix(result1, expected1) {
-		t.Errorf("Wrong result in matrix scaling. Want: %s\nGot: %s", expected1, result1)
-	}
-
-	// Test case 2: Zero scalar
-	data2 := [][]float64{
-		{1.1, 2.2, 3.3},
-		{4.4, 5.5, 6.6},
-	}
-	scalar2 := 0.0
-	expectedData2 := [][]float64{
-		{0.0, 0.0, 0.0},
-		{0.0, 0.0, 0.0},
-	}
-
-	m2, err := mat.New(data2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected2, err := mat.New(expectedData2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result2 := mat.Scale(m2, scalar2)
-
-	if !util.EqualMatrix(result2, expected2) {
-		t.Errorf("Wrong result in matrix scaling. Want: %s\nGot: %s", expected2, result2)
-	}
+	t.Run("int", func(t *testing.T) {
+		m := mustNew(t, [][]int{{1, -2}, {3, 4}})
+		assertMat(t, mat.Scale(m, -3), [][]int{{-3, 6}, {-9, -12}})
+	})
 }
 
 func TestMatrixAdd(t *testing.T) {
-	// Test case 1: Add a positive scalar float
-	data1 := [][]float64{
-		{1.1, 2.2, 3.3},
-		{4.4, 5.5, 6.6},
-	}
-	scalar1 := 1.5
-	expectedData1 := [][]float64{
-		{2.6, 3.7, 4.8},
-		{5.9, 7.0, 8.1},
-	}
-
-	m1, err := mat.New(data1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected1, err := mat.New(expectedData1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result1 := mat.Add(m1, scalar1)
-
-	if !util.EqualMatrix(result1, expected1) {
-		t.Errorf("Wrong result in matrix scalar addition. Want: %s\nGot: %s", expected1, result1)
-	}
-
-	// Test case 2: Add a negative scalar float
-	data2 := [][]float64{
-		{1.0, 2.0},
-		{3.0, 4.0},
-	}
-	scalar2 := -2.0
-	expectedData2 := [][]float64{
-		{-1.0, 0.0},
-		{1.0, 2.0},
-	}
-
-	m2, err := mat.New(data2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected2, err := mat.New(expectedData2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result2 := mat.Add(m2, scalar2)
-
-	if !util.EqualMatrix(result2, expected2) {
-		t.Errorf("Wrong result in matrix scalar addition. Want: %s\nGot: %s", expected2, result2)
-	}
-}
-
-func TestMatrixMap(t *testing.T) {
-	// Test case 1: Squaring elements using float64
-	data1 := [][]float64{
-		{1.0, 2.0, 3.0},
-		{4.0, 5.0, 6.0},
-	}
-	expectedData1 := [][]float64{
-		{1.0, 4.0, 9.0},
-		{16.0, 25.0, 36.0},
-	}
-
-	m1, err := mat.New(data1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected1, err := mat.New(expectedData1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	// Map function to square numbers
-	squareFn := func(val float64) float64 {
-		return val * val
-	}
-
-	result1 := mat.Map(m1, squareFn)
-
-	if !util.EqualMatrix(result1, expected1) {
-		t.Errorf("Wrong result in matrix map (float square). Want: %s\nGot: %s", expected1, result1)
-	}
-
-	// Test case 2: Absolute value calculation on generic int32 matrix
-	data2 := [][]int32{
-		{-1, 2, -3},
-		{4, -5, 6},
-	}
-	expectedData2 := [][]int32{
-		{1, 2, 3},
-		{4, 5, 6},
-	}
-
-	m2, err := mat.New(data2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected2, err := mat.New(expectedData2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	// Map function for absolute values
-	absFn := func(val int32) int32 {
-		if val < 0 {
-			return -val
-		}
-		return val
-	}
-
-	result2 := mat.Map(m2, absFn)
-
-	if !util.EqualMatrix(result2, expected2) {
-		t.Errorf("Wrong result in matrix map (int abs). Want: %s\nGot: %s", expected2, result2)
-	}
-}
-
-func TestMatrixTranspose(t *testing.T) {
-	// Test case 1: Valid matrix
 	data := [][]float64{
 		{1.1, 2.2, 3.3},
 		{4.4, 5.5, 6.6},
 	}
-	expectedData := [][]float64{
-		{1.1, 4.4},
-		{2.2, 5.5},
-		{3.3, 6.6},
+
+	cases := []struct {
+		name   string
+		scalar float64
+		want   [][]float64
+	}{
+		{"positive", 1.5, [][]float64{{2.6, 3.7, 4.8}, {5.9, 7.0, 8.1}}},
+		{"negative", -5, [][]float64{{-3.9, -2.8, -1.7}, {-0.6, 0.5, 1.6}}},
 	}
 
-	m, err := mat.New(data)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mustNew(t, data)
+			assertMat(t, mat.Add(m, tc.scalar), tc.want)
+			assertMat(t, m, data)
+		})
+
+		t.Run(tc.name+"/view", func(t *testing.T) {
+			var got *mat.Mat[float64]
+			expectNoPanic(t, "Add", func() { got = mat.Add(viewOf(t, data), tc.scalar) })
+			if got != nil {
+				assertMat(t, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMatrixMap(t *testing.T) {
+	t.Run("square float64", func(t *testing.T) {
+		m := mustNew(t, [][]float64{{1, 2, 3}, {4, 5, 6}})
+		got := mat.Map(m, func(v float64) float64 { return v * v })
+		assertMat(t, got, [][]float64{{1, 4, 9}, {16, 25, 36}})
+	})
+
+	t.Run("negate int32", func(t *testing.T) {
+		m := mustNew(t, [][]int32{{-1, 2, -3}, {4, -5, 6}})
+		got := mat.Map(m, func(v int32) int32 { return -v })
+		assertMat(t, got, [][]int32{{1, -2, 3}, {-4, 5, -6}})
+	})
+
+	t.Run("view", func(t *testing.T) {
+		calls := 0
+		v := viewOf(t, [][]int{{1, 2}, {3, 4}})
+
+		var got *mat.Mat[int]
+		expectNoPanic(t, "Map", func() {
+			got = mat.Map(v, func(x int) int {
+				calls++
+				return x * 10
+			})
+		})
+
+		if calls != 4 {
+			t.Errorf("Map called fn %d times on a 2x2 view, want 4", calls)
+		}
+		if got != nil {
+			assertMat(t, got, [][]int{{10, 20}, {30, 40}})
+		}
+	})
+}
+
+func TestMatrixTranspose(t *testing.T) {
+	cases := []struct {
+		name string
+		in   [][]float64
+		want [][]float64
+	}{
+		{
+			name: "2x3",
+			in:   [][]float64{{1.1, 2.2, 3.3}, {4.4, 5.5, 6.6}},
+			want: [][]float64{{1.1, 4.4}, {2.2, 5.5}, {3.3, 6.6}},
+		},
+		{
+			name: "square",
+			in:   [][]float64{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}},
+			want: [][]float64{{1, 4, 7}, {2, 5, 8}, {3, 6, 9}},
+		},
+		{
+			name: "row vector",
+			in:   [][]float64{{1, 2, 3}},
+			want: [][]float64{{1}, {2}, {3}},
+		},
+		{
+			name: "column vector",
+			in:   [][]float64{{1}, {2}, {3}},
+			want: [][]float64{{1, 2, 3}},
+		},
+		{
+			name: "single element",
+			in:   [][]float64{{7}},
+			want: [][]float64{{7}},
+		},
 	}
 
-	expected, err := mat.New(expectedData)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mustNew(t, tc.in)
+			assertMat(t, mat.T(m), tc.want)
+			assertMat(t, mat.Transpose(m), tc.want)
+			assertMat(t, mat.T(mat.T(m)), tc.in)
+		})
 
-	result := mat.T(m)
-
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in matrix transpose. Want: %s\nGot: %s", expected, result)
+		t.Run(tc.name+"/view", func(t *testing.T) {
+			var got *mat.Mat[float64]
+			expectNoPanic(t, "Transpose", func() { got = mat.Transpose(viewOf(t, tc.in)) })
+			if got != nil {
+				assertMat(t, got, tc.want)
+			}
+		})
 	}
 }
 
 func TestMatrixMin(t *testing.T) {
-	// Test case 1: Valid matrix with varied numbers
-	m, err := mat.New([][]float64{
-		{5.5, 12.1, -3.4},
-		{0.0, -10.2, 8.8},
+	t.Run("float64", func(t *testing.T) {
+		m := mustNew(t, [][]float64{
+			{5.5, 12.1, -3.4},
+			{0.0, -10.2, 8.8},
+		})
+
+		if got := mat.Min(m); got != -10.2 {
+			t.Errorf("got %v, want -10.2", got)
+		}
 	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
 
-	expected := -10.2
-	result := mat.Min(m)
+	t.Run("int", func(t *testing.T) {
+		m := mustNew(t, [][]int{{3, 1}, {2, 4}})
+		if got := mat.Min(m); got != 1 {
+			t.Errorf("got %v, want 1", got)
+		}
+	})
 
-	if result != expected {
-		t.Errorf("Wrong result in Matrix Min. Want: %f, Got: %f", expected, result)
-	}
+	t.Run("view ignores elements outside the view", func(t *testing.T) {
+		// All view values are above the sentinel, so a read outside the
+		// view would return the sentinel as the minimum.
+		v := viewOf(t, [][]int{{100, 101}, {102, 103}})
 
-	// Test case 2: Empty matrix (should panic)
-	emptyMat := &mat.Mat[float64]{
-		M:    0,
-		N:    0,
-		Data: []float64{},
-	}
+		var got int
+		expectNoPanic(t, "Min", func() { got = mat.Min(v) })
+		if got != 100 {
+			t.Errorf("got %v, want 100", got)
+		}
+	})
 
-	func() {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Errorf("Min did not panic on an empty matrix")
-			}
-		}()
-		mat.Min(emptyMat)
-	}()
+	t.Run("empty matrix panics", func(t *testing.T) {
+		empty := &mat.Mat[float64]{Data: []float64{}}
+		expectPanic(t, "Min on empty matrix", func() { mat.Min(empty) })
+	})
 }
 
 func TestMatrixMax(t *testing.T) {
-	// Test case 1: Valid matrix with varied numbers
-	m, err := mat.New([][]float64{
-		{-5.5, 12.1, -3.4},
-		{0.0, 102.4, 8.8},
+	t.Run("float64", func(t *testing.T) {
+		m := mustNew(t, [][]float64{
+			{-5.5, 12.1, -3.4},
+			{0.0, 102.4, 8.8},
+		})
+
+		if got := mat.Max(m); got != 102.4 {
+			t.Errorf("got %v, want 102.4", got)
+		}
 	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
 
-	expected := 102.4
-	result := mat.Max(m)
+	t.Run("all negative", func(t *testing.T) {
+		m := mustNew(t, [][]int{{-3, -1}, {-2, -4}})
+		if got := mat.Max(m); got != -1 {
+			t.Errorf("got %v, want -1", got)
+		}
+	})
 
-	if result != expected {
-		t.Errorf("Wrong result in Matrix Max. Want: %f, Got: %f", expected, result)
-	}
+	t.Run("view ignores elements outside the view", func(t *testing.T) {
+		v := viewOf(t, [][]int{{1, 2}, {3, 4}})
 
-	// Test case 2: Empty matrix (should panic)
-	emptyMat := &mat.Mat[float64]{
-		M:    0,
-		N:    0,
-		Data: []float64{},
-	}
+		var got int
+		expectNoPanic(t, "Max", func() { got = mat.Max(v) })
+		if got != 4 {
+			t.Errorf("got %v, want 4", got)
+		}
+	})
 
-	func() {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Errorf("Max did not panic on an empty matrix")
-			}
-		}()
-		mat.Max(emptyMat)
-	}()
+	t.Run("empty matrix panics", func(t *testing.T) {
+		empty := &mat.Mat[float64]{Data: []float64{}}
+		expectPanic(t, "Max on empty matrix", func() { mat.Max(empty) })
+	})
 }
 
+// SliceRows uses 1-based, inclusive row indices.
 func TestSliceRows(t *testing.T) {
-	// Test case 1: Slice middle rows using float64 matrix
-	data1 := [][]float64{
-		{1.0, 2.0, 3.0}, // Row 0
-		{4.0, 5.0, 6.0}, // Row 1
-		{7.0, 8.0, 9.0}, // Row 2
-	}
-	expectedData1 := [][]float64{
-		{4.0, 5.0, 6.0},
-		{7.0, 8.0, 9.0},
+	data := [][]float64{
+		{1, 2, 3}, // row 1
+		{4, 5, 6}, // row 2
+		{7, 8, 9}, // row 3
 	}
 
-	m1, err := mat.New(data1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
+	cases := []struct {
+		name       string
+		start, end int
+		want       [][]float64
+	}{
+		{"last two rows", 2, 3, [][]float64{{4, 5, 6}, {7, 8, 9}}},
+		{"first two rows", 1, 2, [][]float64{{1, 2, 3}, {4, 5, 6}}},
+		{"all rows", 1, 3, data},
+		{"single first row", 1, 1, [][]float64{{1, 2, 3}}},
+		{"single middle row", 2, 2, [][]float64{{4, 5, 6}}},
+		{"single last row", 3, 3, [][]float64{{7, 8, 9}}},
 	}
 
-	expected1, err := mat.New(expectedData1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got *mat.Mat[float64]
+			expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(mustNew(t, data), tc.start, tc.end) })
+			if got != nil {
+				assertMat(t, got, tc.want)
+			}
+		})
+
+		t.Run(tc.name+"/view", func(t *testing.T) {
+			var got *mat.Mat[float64]
+			expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(viewOf(t, data), tc.start, tc.end) })
+			if got != nil {
+				assertMat(t, got, tc.want)
+			}
+		})
 	}
 
-	// Slice from row 1 to 3 (exclusive, so rows 1 and 2)
-	result1 := mat.SliceRows(m1, 1, 3)
+	t.Run("deep copy", func(t *testing.T) {
+		m := mustNew(t, [][]int32{{10, 20}, {30, 40}, {50, 60}})
 
-	if !util.EqualMatrix(result1, expected1) {
-		t.Errorf("Wrong result in SliceRows (float64 middle slice). Want: %s\nGot: %s", expected1, result1)
-	}
-
-	// Test case 2: Slice beginning rows using generic int32 matrix
-	data2 := [][]int32{
-		{10, 20}, // Row 0
-		{30, 40}, // Row 1
-		{50, 60}, // Row 2
-	}
-	expectedData2 := [][]int32{
-		{10, 20},
-		{30, 40},
-	}
-
-	m2, err := mat.New(data2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected2, err := mat.New(expectedData2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	// Slice from row 0 to 2 (exclusive, so rows 0 and 1)
-	result2 := mat.SliceRows(m2, 0, 2)
-
-	if !util.EqualMatrix(result2, expected2) {
-		t.Errorf("Wrong result in SliceRows (int32 front slice). Want: %s\nGot: %s", expected2, result2)
-	}
-
-	// Test case 3: Verify Deep Copy (modifying result shouldn't affect original matrix)
-	if len(result2.Data) > 0 {
-		originalVal := result2.Data[0]
-		result2.Data[0] = 999 // Mutate the sliced result
-
-		// If it's a deep copy, the parent matrix m2.Data[0] must still be its original value (10)
-		if m2.Data[0] == 999 {
-			t.Errorf("SliceRows did not perform a deep copy; modifying slice corrupted the original matrix data.")
+		var got *mat.Mat[int32]
+		expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(m, 1, 2) })
+		if got == nil {
+			return
 		}
-		result2.Data[0] = originalVal // Restore value just in case
+
+		got.Set(1, 1, 999)
+		if m.At(1, 1) != 10 {
+			t.Error("SliceRows did not copy; modifying the result changed the source")
+		}
+	})
+
+	t.Run("invalid ranges panic", func(t *testing.T) {
+		m := mustNew(t, data)
+
+		cases := []struct {
+			name       string
+			start, end int
+		}{
+			{"start greater than end", 3, 2},
+			{"start zero", 0, 2},
+			{"start negative", -1, 2},
+			{"end past last row", 1, 4},
+			{"start past last row", 4, 4},
+		}
+
+		for _, tc := range cases {
+			expectPanic(t, "SliceRows "+tc.name, func() { mat.SliceRows(m, tc.start, tc.end) })
+		}
+	})
+}
+
+// GetRows uses 1-based row indices.
+func TestGetRows(t *testing.T) {
+	data := [][]int{
+		{1, 2, 3}, // row 1
+		{4, 5, 6}, // row 2
+		{7, 8, 9}, // row 3
 	}
 
-	// Test case 4: Invalid index ranges (should panic when start >= end)
-	func() {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Errorf("SliceRows did not panic when start equaled end")
-			}
-		}()
-		mat.SliceRows(m1, 2, 2)
-	}()
+	cases := []struct {
+		name    string
+		indices []int
+		want    [][]int
+	}{
+		{"single row", []int{2}, [][]int{{4, 5, 6}}},
+		{"in order", []int{1, 2, 3}, data},
+		{"reordered", []int{3, 1}, [][]int{{7, 8, 9}, {1, 2, 3}}},
+		{"duplicates", []int{2, 2, 1}, [][]int{{4, 5, 6}, {4, 5, 6}, {1, 2, 3}}},
+		{"last row", []int{3}, [][]int{{7, 8, 9}}},
+	}
 
-	func() {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Errorf("SliceRows did not panic when start was greater than end")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got *mat.Mat[int]
+			expectNoPanic(t, "GetRows", func() { got = mat.GetRows(mustNew(t, data), tc.indices) })
+			if got != nil {
+				assertMat(t, got, tc.want)
 			}
-		}()
-		mat.SliceRows(m1, 2, 1)
-	}()
+		})
+
+		t.Run(tc.name+"/view", func(t *testing.T) {
+			var got *mat.Mat[int]
+			expectNoPanic(t, "GetRows", func() { got = mat.GetRows(viewOf(t, data), tc.indices) })
+			if got != nil {
+				assertMat(t, got, tc.want)
+			}
+		})
+	}
+
+	t.Run("deep copy", func(t *testing.T) {
+		m := mustNew(t, data)
+
+		var got *mat.Mat[int]
+		expectNoPanic(t, "GetRows", func() { got = mat.GetRows(m, []int{1}) })
+		if got == nil {
+			return
+		}
+
+		got.Set(1, 1, 999)
+		if m.At(1, 1) != 1 {
+			t.Error("GetRows did not copy; modifying the result changed the source")
+		}
+	})
+
+	t.Run("invalid indices panic", func(t *testing.T) {
+		m := mustNew(t, data)
+
+		expectPanic(t, "GetRows empty indices", func() { mat.GetRows(m, []int{}) })
+		expectPanic(t, "GetRows nil indices", func() { mat.GetRows(m, nil) })
+		expectPanic(t, "GetRows index zero", func() { mat.GetRows(m, []int{0}) })
+		expectPanic(t, "GetRows negative index", func() { mat.GetRows(m, []int{-1}) })
+		expectPanic(t, "GetRows index past last row", func() { mat.GetRows(m, []int{4}) })
+	})
 }

@@ -3,227 +3,165 @@ package mat_test
 import (
 	"testing"
 
-	"github.com/lattots/gonum/internal/util"
 	"github.com/lattots/gonum/mat"
 )
 
+// matrixMaker builds a matrix with the given contents, either as a plain
+// matrix or as a strided view.
+type matrixMaker[T float64 | int] struct {
+	name string
+	make func(t *testing.T, data [][]T) *mat.Mat[T]
+}
+
+func makers[T float64 | int]() []matrixMaker[T] {
+	return []matrixMaker[T]{
+		{"plain", func(t *testing.T, d [][]T) *mat.Mat[T] { return mustNew(t, d) }},
+		{"view", func(t *testing.T, d [][]T) *mat.Mat[T] { return viewOf(t, d) }},
+	}
+}
+
 func TestMatrixSum(t *testing.T) {
-	// Test case 1: Valid matrices with the same dimensions
-	data1 := [][]float64{
-		{1.1, 2.2, 3.3},
-		{4.4, 5.5, 6.6},
-	}
-	data2 := [][]float64{
-		{0.1, 1.2, 2.3},
-		{3.4, 4.5, 5.6},
-	}
-	dataExpected := [][]float64{
-		{1.2, 3.4, 5.6},
-		{7.8, 10.0, 12.2},
+	a := [][]float64{{1.1, 2.2, 3.3}, {4.4, 5.5, 6.6}}
+	b := [][]float64{{0.1, -1.2, 2.3}, {-8.4, 4.5, 5.6}}
+	want := [][]float64{{1.2, 1.0, 5.6}, {-4.0, 10.0, 12.2}}
+
+	for _, ma := range makers[float64]() {
+		for _, mb := range makers[float64]() {
+			t.Run(ma.name+" + "+mb.name, func(t *testing.T) {
+				var got *mat.Mat[float64]
+				expectNoPanic(t, "Sum", func() { got = mat.Sum(ma.make(t, a), mb.make(t, b)) })
+				if got != nil {
+					assertMat(t, got, want)
+				}
+			})
+		}
 	}
 
-	m1, err := mat.New(data1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	m2, err := mat.New(data2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected, err := mat.New(dataExpected)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result := mat.Sum(m1, m2)
-
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in matrix addition. Want: %s\nGot: %s", expected, result)
-	}
+	t.Run("mismatched dimensions panic", func(t *testing.T) {
+		m1 := mustNew(t, [][]float64{{1, 2}})
+		expectPanic(t, "Sum rows", func() { mat.Sum(m1, mustNew(t, [][]float64{{1, 2}, {3, 4}})) })
+		expectPanic(t, "Sum columns", func() { mat.Sum(m1, mustNew(t, [][]float64{{1, 2, 3}})) })
+	})
 }
 
 func TestMatrixSubtract(t *testing.T) {
-	// Test case 1: Valid matrices with the same dimensions
-	data1 := [][]float64{
-		{1.1, 2.2, 3.3},
-		{4.4, 5.5, 6.6},
-	}
-	data2 := [][]float64{
-		{0.1, 1.2, 2.3},
-		{3.4, 4.5, 5.6},
-	}
-	dataExpected := [][]float64{
-		{1.0, 1.0, 1.0},
-		{1.0, 1.0, 1.0},
+	a := [][]float64{{1.1, 2.2, 3.3}, {4.4, 5.5, 6.6}}
+	b := [][]float64{{0.1, 1.2, 5.3}, {3.4, 4.5, 9.6}}
+	want := [][]float64{{1.0, 1.0, -2.0}, {1.0, 1.0, -3.0}}
+
+	for _, ma := range makers[float64]() {
+		for _, mb := range makers[float64]() {
+			t.Run(ma.name+" - "+mb.name, func(t *testing.T) {
+				var got *mat.Mat[float64]
+				expectNoPanic(t, "Subtract", func() { got = mat.Subtract(ma.make(t, a), mb.make(t, b)) })
+				if got != nil {
+					assertMat(t, got, want)
+				}
+			})
+		}
 	}
 
-	m1, err := mat.New(data1)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	m2, err := mat.New(data2)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected, err := mat.New(dataExpected)
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result := mat.Subtract(m1, m2)
-
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in matrix subtraction. Want: %s\nGot: %s", expected, result)
-	}
+	t.Run("mismatched dimensions panic", func(t *testing.T) {
+		m1 := mustNew(t, [][]float64{{1, 2}})
+		expectPanic(t, "Subtract rows", func() { mat.Subtract(m1, mustNew(t, [][]float64{{1, 2}, {3, 4}})) })
+		expectPanic(t, "Subtract columns", func() { mat.Subtract(m1, mustNew(t, [][]float64{{1, 2, 3}})) })
+	})
 }
 
 func TestMatrixSumRows(t *testing.T) {
-	m, err := mat.New([][]float64{
-		{1, 1, 1},
-		{2, 2, 2},
-		{3, 3, 3},
-		{4, 4, 4},
-	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
+	cases := []struct {
+		name string
+		in   [][]int
+		want [][]int
+	}{
+		{"4x3", [][]int{{1, 1, 1}, {2, 2, 2}, {3, 3, 3}, {4, -4, 4}}, [][]int{{10, 2, 10}}},
+		{"single row", [][]int{{1, 2, 3}}, [][]int{{1, 2, 3}}},
+		{"single column", [][]int{{1}, {2}, {3}}, [][]int{{6}}},
 	}
 
-	expected, err := mat.New([][]float64{{10, 10, 10}})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result := mat.SumRows(m)
-
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in column wise addition. Want: %s\nGot: %s", expected, result)
+	for _, tc := range cases {
+		for _, mk := range makers[int]() {
+			t.Run(tc.name+"/"+mk.name, func(t *testing.T) {
+				var got *mat.Mat[int]
+				expectNoPanic(t, "SumRows", func() { got = mat.SumRows(mk.make(t, tc.in)) })
+				if got != nil {
+					assertMat(t, got, tc.want)
+				}
+			})
+		}
 	}
 }
 
 func TestMatrixSumColumns(t *testing.T) {
-	m, err := mat.New([][]float64{
-		{1, 1, 1},
-		{2, 2, 2},
-		{3, 3, 3},
-		{4, 4, 4},
-	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
+	cases := []struct {
+		name string
+		in   [][]int
+		want [][]int
+	}{
+		{"4x3", [][]int{{1, 1, 1}, {2, 2, 2}, {3, 3, 3}, {4, -4, 4}}, [][]int{{3}, {6}, {9}, {4}}},
+		{"single row", [][]int{{1, 2, 3}}, [][]int{{6}}},
+		{"single column", [][]int{{1}, {2}, {3}}, [][]int{{1}, {2}, {3}}},
 	}
 
-	expected, err := mat.New([][]float64{{3}, {6}, {9}, {12}})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result := mat.SumColumns(m)
-
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in row wise addition. Want: %s\nGot: %s", expected, result)
+	for _, tc := range cases {
+		for _, mk := range makers[int]() {
+			t.Run(tc.name+"/"+mk.name, func(t *testing.T) {
+				var got *mat.Mat[int]
+				expectNoPanic(t, "SumColumns", func() { got = mat.SumColumns(mk.make(t, tc.in)) })
+				if got != nil {
+					assertMat(t, got, tc.want)
+				}
+			})
+		}
 	}
 }
 
 func TestMatrixAddRowVector(t *testing.T) {
-	// Test case 1: Valid dimensions (2x3 matrix and 1x3 row vector)
-	m, err := mat.New([][]float64{
-		{1.0, 2.0, 3.0},
-		{4.0, 5.0, 6.0},
+	m := [][]float64{{1, 2, 3}, {4, 5, 6}}
+	row := [][]float64{{0.5, -1, 1.5}}
+	want := [][]float64{{1.5, 1, 4.5}, {4.5, 4, 7.5}}
+
+	for _, mm := range makers[float64]() {
+		for _, mr := range makers[float64]() {
+			t.Run(mm.name+" matrix, "+mr.name+" row", func(t *testing.T) {
+				var got *mat.Mat[float64]
+				expectNoPanic(t, "AddRowVector", func() { got = mat.AddRowVector(mm.make(t, m), mr.make(t, row)) })
+				if got != nil {
+					assertMat(t, got, want)
+				}
+			})
+		}
+	}
+
+	t.Run("invalid shapes panic", func(t *testing.T) {
+		base := mustNew(t, m)
+		expectPanic(t, "wrong column count", func() { mat.AddRowVector(base, mustNew(t, [][]float64{{1, 2}})) })
+		expectPanic(t, "more than one row", func() { mat.AddRowVector(base, mustNew(t, m)) })
+		expectPanic(t, "column vector", func() { mat.AddRowVector(base, mustNew(t, [][]float64{{1}, {2}})) })
 	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	row, err := mat.New([][]float64{
-		{0.5, 1.0, 1.5},
-	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected, err := mat.New([][]float64{
-		{1.5, 3.0, 4.5},
-		{4.5, 6.0, 7.5},
-	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result := mat.AddRowVector(m, row)
-
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in AddRowVector. Want: %s\nGot: %s", expected, result)
-	}
-
-	// Test case 2: Dimension mismatch (should panic)
-	invalidRow, err := mat.New([][]float64{
-		{0.5, 1.0}, // Wrong number of columns (2 instead of 3)
-	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	func() {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Errorf("AddRowVector did not panic on dimension mismatch")
-			}
-		}()
-		mat.AddRowVector(m, invalidRow)
-	}()
 }
 
 func TestMatrixAddColVector(t *testing.T) {
-	// Test case 1: Valid dimensions (2x3 matrix and 2x1 column vector)
-	m, err := mat.New([][]float64{
-		{1.0, 2.0, 3.0},
-		{4.0, 5.0, 6.0},
+	m := [][]float64{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}
+	col := [][]float64{{10}, {-20}, {30}}
+	want := [][]float64{{11, 12, 13}, {-16, -15, -14}, {37, 38, 39}}
+
+	for _, mm := range makers[float64]() {
+		for _, mc := range makers[float64]() {
+			t.Run(mm.name+" matrix, "+mc.name+" column", func(t *testing.T) {
+				var got *mat.Mat[float64]
+				expectNoPanic(t, "AddColVector", func() { got = mat.AddColVector(mm.make(t, m), mc.make(t, col)) })
+				if got != nil {
+					assertMat(t, got, want)
+				}
+			})
+		}
+	}
+
+	t.Run("invalid shapes panic", func(t *testing.T) {
+		base := mustNew(t, m)
+		expectPanic(t, "wrong row count", func() { mat.AddColVector(base, mustNew(t, [][]float64{{1}, {2}})) })
+		expectPanic(t, "more than one column", func() { mat.AddColVector(base, mustNew(t, m)) })
+		expectPanic(t, "row vector", func() { mat.AddColVector(base, mustNew(t, [][]float64{{1, 2, 3}})) })
 	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	col, err := mat.New([][]float64{
-		{10.0},
-		{20.0},
-	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	expected, err := mat.New([][]float64{
-		{11.0, 12.0, 13.0},
-		{24.0, 25.0, 26.0},
-	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result := mat.AddColVector(m, col)
-
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in AddColVector. Want: %s\nGot: %s", expected, result)
-	}
-
-	// Test case 2: Dimension mismatch (should panic)
-	invalidCol, err := mat.New([][]float64{
-		{10.0},
-		{20.0},
-		{30.0}, // Wrong number of rows (3 instead of 2)
-	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	func() {
-		defer func() {
-			if r := recover(); r == nil {
-				t.Errorf("AddColVector did not panic on dimension mismatch")
-			}
-		}()
-		mat.AddColVector(m, invalidCol)
-	}()
 }

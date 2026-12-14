@@ -1,145 +1,288 @@
 package mat_test
 
 import (
-	"fmt"
 	"math"
 	"testing"
-	"time"
 
-	"github.com/lattots/gonum/internal/util"
 	"github.com/lattots/gonum/mat"
 )
 
-func TestVectorLength(t *testing.T) {
-	start := time.Now()
-
-	// Test case 1: Valid length calculation (3x1 column vector)
-	m1, err := mat.New([][]float64{{3}, {4}})
-	if err != nil {
-		t.Fatalf("Failed to create matrix: %v", err)
+func TestIsVector(t *testing.T) {
+	cases := []struct {
+		name string
+		m    *mat.Mat[int]
+		want bool
+	}{
+		{"row", mustNew(t, [][]int{{1, 2, 3}}), true},
+		{"column", mustNew(t, [][]int{{1}, {2}, {3}}), true},
+		{"single element", mustNew(t, [][]int{{1}}), true},
+		{"column view", viewOf(t, [][]int{{1}, {2}, {3}}), true},
+		{"2x2", mustNew(t, [][]int{{1, 2}, {3, 4}}), false},
 	}
-	expectedLength := 5.0
-	if m1.Length() != expectedLength {
-		t.Errorf("Expected length: %f, Got: %f", expectedLength, m1.Length())
-	}
 
-	// Test case 2: Panic on non-vector matrix (2x2 matrix)
-	m2, _ := mat.New([][]float64{{1, 2}, {3, 4}})
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("Expected length function to panic on a non-vector matrix, but it did not")
+	for _, tc := range cases {
+		if got := tc.m.IsVector(); got != tc.want {
+			t.Errorf("%s: IsVector() = %v, want %v", tc.name, got, tc.want)
 		}
-	}()
-	_ = m2.Length()
+	}
+}
 
-	fmt.Printf("Runtime: %v\n", time.Since(start))
+func TestVectorLength(t *testing.T) {
+	cases := []struct {
+		name string
+		v    func(t *testing.T) *mat.Mat[float64]
+		want float64
+	}{
+		{"column", func(t *testing.T) *mat.Mat[float64] { return mustNew(t, [][]float64{{3}, {4}}) }, 5},
+		{"row", func(t *testing.T) *mat.Mat[float64] { return mustNew(t, [][]float64{{1, 2, 2}}) }, 3},
+		{"negative values", func(t *testing.T) *mat.Mat[float64] { return mustNew(t, [][]float64{{-3, -4}}) }, 5},
+		{"column view", func(t *testing.T) *mat.Mat[float64] { return viewOf(t, [][]float64{{3}, {4}}) }, 5},
+		{"row view", func(t *testing.T) *mat.Mat[float64] { return viewOf(t, [][]float64{{1, 2, 2}}) }, 3},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got float64
+			expectNoPanic(t, "Length", func() { got = tc.v(t).Length() })
+			if !approxEqual(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("int", func(t *testing.T) {
+		if got := mustNew(t, [][]int{{3, 4}}).Length(); got != 5 {
+			t.Errorf("got %v, want 5", got)
+		}
+	})
+
+	t.Run("non-vector panics", func(t *testing.T) {
+		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
+		expectPanic(t, "Length of 2x2", func() { m.Length() })
+	})
 }
 
 func TestVectorNormalize(t *testing.T) {
-	start := time.Now()
-
-	// Test case 1: Valid normalization (1x2 row vector)
-	m, err := mat.New([][]float64{{3, 4}})
-	if err != nil {
-		t.Fatalf("Failed to create matrix: %v", err)
+	cases := []struct {
+		name string
+		v    func(t *testing.T) *mat.Mat[float64]
+		want [][]float64
+	}{
+		{"row", func(t *testing.T) *mat.Mat[float64] { return mustNew(t, [][]float64{{3, 4}}) }, [][]float64{{0.6, 0.8}}},
+		{"column", func(t *testing.T) *mat.Mat[float64] { return mustNew(t, [][]float64{{3}, {-4}}) }, [][]float64{{0.6}, {-0.8}}},
+		{"column view", func(t *testing.T) *mat.Mat[float64] { return viewOf(t, [][]float64{{3}, {4}}) }, [][]float64{{0.6}, {0.8}}},
 	}
 
-	expected, _ := mat.New([][]float64{{0.6, 0.8}})
-	result := mat.Normalize(m)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got *mat.Mat[float64]
+			expectNoPanic(t, "Normalize", func() { got = mat.Normalize(tc.v(t)) })
+			if got == nil {
+				return
+			}
 
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in vector normalization. Want: %s\nGot: %s", expected, result)
+			assertMat(t, got, tc.want)
+			if l := got.Length(); !approxEqual(l, 1) {
+				t.Errorf("normalized length = %v, want 1", l)
+			}
+		})
 	}
 
-	// Test case 2: Panic on zero length matrix normalization
-	zeroVec, _ := mat.New([][]float64{{0, 0}})
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("Expected normalization to panic on a zero-length vector, but it did not")
+	t.Run("int vector is not silently truncated to zero", func(t *testing.T) {
+		v := mustNew(t, [][]int{{3, 4}})
+
+		defer func() { _ = recover() }() // panicking is an acceptable way to reject ints
+
+		got := mat.Normalize(v)
+		allZero := true
+		for _, x := range rowsOf(got)[0] {
+			if x != 0 {
+				allZero = false
+			}
 		}
-	}()
-	_ = mat.Normalize(zeroVec)
 
-	fmt.Printf("Runtime: %v\n", time.Since(start))
+		if allZero {
+			t.Errorf("Normalize on an int vector silently returned all zeros: %v", rowsOf(got))
+		}
+	})
+
+	t.Run("zero vector panics", func(t *testing.T) {
+		v := mustNew(t, [][]float64{{0, 0}})
+		expectPanic(t, "Normalize zero vector", func() { mat.Normalize(v) })
+	})
+
+	t.Run("non-vector panics", func(t *testing.T) {
+		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
+		expectPanic(t, "Normalize 2x2", func() { mat.Normalize(m) })
+	})
 }
 
 func TestVectorDot(t *testing.T) {
-	start := time.Now()
+	col := [][]float64{{1}, {2}, {3}}
+	col2 := [][]float64{{4}, {-5}, {6}}
+	row2 := [][]float64{{4, -5, 6}}
+	const want = 12.0
 
-	// Test case 1: Valid vector dot product
-	v1, _ := mat.New([][]float64{{1}, {2}, {3}})
-	v2, _ := mat.New([][]float64{{4}, {5}, {6}})
-
-	result := mat.VectorDot(v1, v2)
-	expected := 32.0
-
-	if result != expected {
-		t.Errorf("Expected vector dot product to be %f, Got: %f", expected, result)
+	cases := []struct {
+		name   string
+		v1, v2 func(t *testing.T) *mat.Mat[float64]
+	}{
+		{"column . column",
+			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col) },
+			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col2) }},
+		{"column . row",
+			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col) },
+			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, row2) }},
+		{"view . column",
+			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col) },
+			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col2) }},
+		{"column . view",
+			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col) },
+			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col2) }},
+		{"view . view",
+			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col) },
+			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col2) }},
 	}
 
-	// Test case 2: Panic on mismatched dimensionalities
-	v3, _ := mat.New([][]float64{{1}, {2}, {3}})
-	v4, _ := mat.New([][]float64{{4}, {5}, {6}, {7}})
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("Expected VectorDot to panic on dimension mismatch, but it did not")
-		}
-	}()
-	_ = mat.VectorDot(v3, v4)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got float64
+			expectNoPanic(t, "VectorDot", func() { got = mat.VectorDot(tc.v1(t), tc.v2(t)) })
+			if !approxEqual(got, want) {
+				t.Errorf("got %v, want %v", got, want)
+			}
+		})
+	}
 
-	fmt.Printf("Runtime: %v\n", time.Since(start))
+	t.Run("int", func(t *testing.T) {
+		got := mat.VectorDot(mustNew(t, [][]int{{1, 2, 3}}), mustNew(t, [][]int{{4, 5, 6}}))
+		if got != 32 {
+			t.Errorf("got %v, want 32", got)
+		}
+	})
+
+	t.Run("mismatched lengths panic", func(t *testing.T) {
+		v1 := mustNew(t, [][]float64{{1}, {2}, {3}})
+		v2 := mustNew(t, [][]float64{{4}, {5}, {6}, {7}})
+		expectPanic(t, "VectorDot mismatch", func() { mat.VectorDot(v1, v2) })
+	})
+
+	t.Run("non-vector panics", func(t *testing.T) {
+		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
+		v := mustNew(t, [][]float64{{1, 2, 3, 4}})
+		expectPanic(t, "VectorDot 2x2", func() { mat.VectorDot(m, v) })
+		expectPanic(t, "VectorDot 2x2 second", func() { mat.VectorDot(v, m) })
+	})
 }
 
 func TestVectorCrossProduct(t *testing.T) {
-	start := time.Now()
+	t.Run("column vectors", func(t *testing.T) {
+		got := mat.CrossProduct(
+			mustNew(t, [][]float64{{1}, {2}, {3}}),
+			mustNew(t, [][]float64{{4}, {5}, {6}}),
+		)
+		assertMat(t, got, [][]float64{{-3}, {6}, {-3}})
+	})
 
-	// Test case 1: Valid cross product
-	v1, _ := mat.New([][]float64{{1}, {2}, {3}})
-	v2, _ := mat.New([][]float64{{4}, {5}, {6}})
+	t.Run("row vectors", func(t *testing.T) {
+		got := mat.CrossProduct(
+			mustNew(t, [][]int{{1, 0, 0}}),
+			mustNew(t, [][]int{{0, 1, 0}}),
+		)
+		assertMat(t, got, [][]int{{0, 0, 1}})
+	})
 
-	result := mat.CrossProduct(v1, v2)
-	expected, _ := mat.New([][]float64{{-3}, {6}, {-3}})
+	t.Run("anticommutative", func(t *testing.T) {
+		a := mustNew(t, [][]float64{{2}, {-1}, {5}})
+		b := mustNew(t, [][]float64{{0.5}, {3}, {-2}})
 
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in cross product. Want: %s\nGot: %s", expected, result)
-	}
-
-	// Test case 2: Panic on invalid dimensionalities (must be 3D)
-	v3, _ := mat.New([][]float64{{1}, {2}})
-	v4, _ := mat.New([][]float64{{4}, {5}})
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("Expected CrossProduct to panic on non-3D vectors, but it did not")
+		ab := rowsOf(mat.CrossProduct(a, b))
+		ba := rowsOf(mat.CrossProduct(b, a))
+		for i := range ab {
+			if !approxEqual(ab[i][0], -ba[i][0]) {
+				t.Errorf("a x b != -(b x a) at row %d: %v vs %v", i+1, ab[i][0], ba[i][0])
+			}
 		}
-	}()
-	_ = mat.CrossProduct(v3, v4)
+	})
 
-	fmt.Printf("Runtime: %v\n", time.Since(start))
+	t.Run("column views", func(t *testing.T) {
+		var got *mat.Mat[float64]
+		expectNoPanic(t, "CrossProduct", func() {
+			got = mat.CrossProduct(
+				viewOf(t, [][]float64{{1}, {2}, {3}}),
+				viewOf(t, [][]float64{{4}, {5}, {6}}),
+			)
+		})
+		if got != nil {
+			assertMat(t, got, [][]float64{{-3}, {6}, {-3}})
+		}
+	})
+
+	t.Run("non-3D vectors panic", func(t *testing.T) {
+		v2 := mustNew(t, [][]float64{{1}, {2}})
+		v3 := mustNew(t, [][]float64{{1}, {2}, {3}})
+		v4 := mustNew(t, [][]float64{{1}, {2}, {3}, {4}})
+
+		expectPanic(t, "CrossProduct 2D", func() { mat.CrossProduct(v2, v2) })
+		expectPanic(t, "CrossProduct 4D", func() { mat.CrossProduct(v4, v4) })
+		expectPanic(t, "CrossProduct 3D x 2D", func() { mat.CrossProduct(v3, v2) })
+	})
 }
 
 func TestCosineSimilarity(t *testing.T) {
-	start := time.Now()
+	v1Data := [][]float64{{1}, {2}, {3}}
+	v2Data := [][]float64{{-1}, {0}, {2}}
+	want := (1*-1 + 2*0 + 3*2) / (math.Sqrt(14) * math.Sqrt(5))
 
-	// Test case 1: Valid cosine similarity
-	v1, _ := mat.New([][]float64{{1}, {2}, {3}})
-	v2, _ := mat.New([][]float64{{-1}, {0}, {2}})
-
-	expected := (1*-1 + 2*0 + 3*2) / (math.Sqrt(14) * math.Sqrt(5))
-	result := mat.CosineSimilarity(v1, v2)
-
-	if result != expected {
-		t.Errorf("Expected cosine similarity to be %f, Got: %f", expected, result)
-	}
-
-	// Test case 2: Panic on mismatched shapes
-	v3, _ := mat.New([][]float64{{1}, {2}, {3}})
-	v4, _ := mat.New([][]float64{{-1}, {0}, {2}, {4}})
-	defer func() {
-		if r := recover(); r == nil {
-			t.Errorf("Expected CosineSimilarity to panic on dimension mismatch, but it did not")
+	t.Run("columns", func(t *testing.T) {
+		got := mat.CosineSimilarity(mustNew(t, v1Data), mustNew(t, v2Data))
+		if !approxEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
 		}
-	}()
-	_ = mat.CosineSimilarity(v3, v4)
+	})
 
-	fmt.Printf("Runtime: %v\n", time.Since(start))
+	t.Run("views", func(t *testing.T) {
+		var got float64
+		expectNoPanic(t, "CosineSimilarity", func() {
+			got = mat.CosineSimilarity(viewOf(t, v1Data), viewOf(t, v2Data))
+		})
+		if !approxEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("parallel and opposite", func(t *testing.T) {
+		v := mustNew(t, [][]float64{{1, 2, 3}})
+		if got := mat.CosineSimilarity(v, mat.Scale(v, 2)); !approxEqual(got, 1) {
+			t.Errorf("parallel: got %v, want 1", got)
+		}
+		if got := mat.CosineSimilarity(v, mat.Scale(v, -1)); !approxEqual(got, -1) {
+			t.Errorf("opposite: got %v, want -1", got)
+		}
+	})
+
+	t.Run("orthogonal", func(t *testing.T) {
+		got := mat.CosineSimilarity(mustNew(t, [][]float64{{1, 0}}), mustNew(t, [][]float64{{0, 1}}))
+		if !approxEqual(got, 0) {
+			t.Errorf("got %v, want 0", got)
+		}
+	})
+
+	t.Run("mismatched lengths panic", func(t *testing.T) {
+		v3 := mustNew(t, [][]float64{{1}, {2}, {3}})
+		v4 := mustNew(t, [][]float64{{-1}, {0}, {2}, {4}})
+		expectPanic(t, "CosineSimilarity mismatch", func() { mat.CosineSimilarity(v3, v4) })
+	})
+
+	t.Run("zero vector panics", func(t *testing.T) {
+		v := mustNew(t, [][]float64{{1, 2}})
+		zero := mustNew(t, [][]float64{{0, 0}})
+		expectPanic(t, "CosineSimilarity zero", func() { mat.CosineSimilarity(v, zero) })
+	})
+
+	t.Run("non-vector panics", func(t *testing.T) {
+		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
+		v := mustNew(t, [][]float64{{1, 2, 3, 4}})
+		expectPanic(t, "CosineSimilarity 2x2", func() { mat.CosineSimilarity(m, v) })
+	})
 }

@@ -3,20 +3,8 @@ package mat_test
 import (
 	"testing"
 
-	"github.com/lattots/gonum/internal/util"
 	"github.com/lattots/gonum/mat"
 )
-
-func mustTestMatrix(t *testing.T, data [][]float64) *mat.Mat[float64] {
-	t.Helper()
-
-	m, err := mat.New(data)
-	if err != nil {
-		t.Fatalf("failed to create matrix: %v", err)
-	}
-
-	return m
-}
 
 func makeDotTestData(rows, cols, seed int) [][]float64 {
 	data := make([][]float64, rows)
@@ -33,15 +21,15 @@ func makeDotTestData(rows, cols, seed int) [][]float64 {
 }
 
 // referenceDot is a simple, unoptimized matrix multiplication implementation.
-func referenceDot(a, b [][]float64) [][]float64 {
+func referenceDot[T float64 | int](a, b [][]T) [][]T {
 	m := len(a)
 	k := len(a[0])
 	n := len(b[0])
 
-	result := make([][]float64, m)
+	result := make([][]T, m)
 
 	for i := range m {
-		result[i] = make([]float64, n)
+		result[i] = make([]T, n)
 
 		for j := range n {
 			for l := range k {
@@ -53,155 +41,159 @@ func referenceDot(a, b [][]float64) [][]float64 {
 	return result
 }
 
-func assertMatrixEqual(t *testing.T, got *mat.Mat[float64], want [][]float64) {
-	t.Helper()
-
-	if got == nil {
-		t.Fatal("got nil matrix")
-	}
-
-	if got.M != len(want) {
-		t.Fatalf("wrong number of rows: got %d, want %d", got.M, len(want))
-	}
-
-	if len(want) == 0 {
-		return
-	}
-
-	if got.N != len(want[0]) {
-		t.Fatalf("wrong number of columns: got %d, want %d", got.N, len(want[0]))
-	}
-
-	for i := range want {
-		for j := range want[i] {
-			actual := got.At(i+1, j+1)
-			expected := want[i][j]
-
-			if actual != expected {
-				t.Errorf(
-					"wrong value at (%d, %d): got %v, want %v",
-					i+1, j+1, actual, expected,
-				)
-			}
-		}
-	}
+var dotShapes = []struct {
+	name    string
+	m, k, n int
+}{
+	{"1x1", 1, 1, 1},
+	{"small rectangular", 2, 5, 3},
+	{"single row", 1, 7, 4},
+	{"single column", 4, 7, 1},
+	{"outer product", 5, 1, 4},
+	{"below block size", 63, 65, 63},
+	{"exactly block size", 64, 64, 64},
+	{"just above block size", 65, 65, 65},
+	{"parallel tall output at threshold", 256, 70, 40},
+	{"parallel wide output", 70, 65, 256},
+	{"multiple partial blocks", 130, 129, 131},
 }
 
 func TestDot(t *testing.T) {
-	tests := []struct {
-		name    string
-		m, k, n int
-	}{
-		{
-			name: "small rectangular",
-			m:    2,
-			k:    5,
-			n:    3,
-		},
-		{
-			name: "single row",
-			m:    1,
-			k:    7,
-			n:    4,
-		},
-		{
-			name: "single column",
-			m:    4,
-			k:    7,
-			n:    1,
-		},
-		{
-			name: "below block size",
-			m:    63,
-			k:    65,
-			n:    63,
-		},
-		{
-			name: "exactly block size",
-			m:    64,
-			k:    64,
-			n:    64,
-		},
-		{
-			name: "just above block size",
-			m:    65,
-			k:    65,
-			n:    65,
-		},
-		{
-			name: "parallel tall output at threshold",
-			m:    256,
-			k:    70,
-			n:    40,
-		},
-		{
-			name: "parallel wide output",
-			m:    70,
-			k:    65,
-			n:    256,
-		},
-		{
-			name: "multiple partial blocks",
-			m:    130,
-			k:    129,
-			n:    131,
-		},
-	}
-
-	for _, tt := range tests {
+	for _, tt := range dotShapes {
 		t.Run(tt.name, func(t *testing.T) {
 			aData := makeDotTestData(tt.m, tt.k, 0)
 			bData := makeDotTestData(tt.k, tt.n, 1)
 
-			a := mustTestMatrix(t, aData)
-			b := mustTestMatrix(t, bData)
-
-			want := referenceDot(aData, bData)
-
-			got, err := mat.Dot(a, b)
+			got, err := mat.Dot(mustNew(t, aData), mustNew(t, bData))
 			if err != nil {
 				t.Fatalf("Dot returned an unexpected error: %v", err)
 			}
 
-			assertMatrixEqual(t, got, want)
+			assertMat(t, got, referenceDot(aData, bData))
 		})
 	}
 }
 
+func TestDotViews(t *testing.T) {
+	for _, tt := range dotShapes {
+		t.Run(tt.name, func(t *testing.T) {
+			aData := makeDotTestData(tt.m, tt.k, 0)
+			bData := makeDotTestData(tt.k, tt.n, 1)
+			want := referenceDot(aData, bData)
+
+			var got *mat.Mat[float64]
+			var err error
+			expectNoPanic(t, "Dot", func() { got, err = mat.Dot(viewOf(t, aData), viewOf(t, bData)) })
+			if err != nil {
+				t.Fatalf("Dot returned an unexpected error: %v", err)
+			}
+			if got != nil {
+				assertMat(t, got, want)
+			}
+		})
+	}
+}
+
+func TestDotInt(t *testing.T) {
+	a := [][]int{{1, -2, 3}, {4, 5, -6}}
+	b := [][]int{{7, 8}, {-9, 10}, {11, 0}}
+
+	got, err := mat.Dot(mustNew(t, a), mustNew(t, b))
+	if err != nil {
+		t.Fatalf("Dot returned an unexpected error: %v", err)
+	}
+
+	assertMat(t, got, referenceDot(a, b))
+}
+
+func TestDotDoesNotModifyInputs(t *testing.T) {
+	aData := makeDotTestData(70, 70, 0)
+	bData := makeDotTestData(70, 70, 1)
+	a, b := mustNew(t, aData), mustNew(t, bData)
+
+	if _, err := mat.Dot(a, b); err != nil {
+		t.Fatalf("Dot returned an unexpected error: %v", err)
+	}
+
+	assertMat(t, a, aData)
+	assertMat(t, b, bData)
+}
+
+func TestDotDimensionMismatch(t *testing.T) {
+	a := mustNew(t, makeDotTestData(2, 3, 0))
+	b := mustNew(t, makeDotTestData(2, 3, 1))
+
+	got, err := mat.Dot(a, b)
+	if err == nil {
+		t.Error("expected an error for mismatched dimensions (2x3 . 2x3)")
+	}
+	if got != nil {
+		t.Error("expected a nil result on error")
+	}
+}
+
 func TestMatrixMul(t *testing.T) {
-	m1, err := mat.New([][]int{
-		{1, 2, 3},
-		{4, 5, 6},
-		{7, 8, 9},
+	a := [][]int{
+		{1, -2, 3},
+		{4, 5, -6},
+	}
+	b := [][]int{
+		{2, 2, 2},
+		{-1, 0, 3},
+	}
+	want := [][]int{
+		{2, -4, 6},
+		{-4, 0, -18},
+	}
+
+	cases := []struct {
+		name string
+		m1   func(t *testing.T) *mat.Mat[int]
+		m2   func(t *testing.T) *mat.Mat[int]
+	}{
+		{"plain * plain", func(t *testing.T) *mat.Mat[int] { return mustNew(t, a) }, func(t *testing.T) *mat.Mat[int] { return mustNew(t, b) }},
+		{"view * plain", func(t *testing.T) *mat.Mat[int] { return viewOf(t, a) }, func(t *testing.T) *mat.Mat[int] { return mustNew(t, b) }},
+		{"plain * view", func(t *testing.T) *mat.Mat[int] { return mustNew(t, a) }, func(t *testing.T) *mat.Mat[int] { return viewOf(t, b) }},
+		{"view * view", func(t *testing.T) *mat.Mat[int] { return viewOf(t, a) }, func(t *testing.T) *mat.Mat[int] { return viewOf(t, b) }},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got *mat.Mat[int]
+			var err error
+			expectNoPanic(t, "Mul", func() { got, err = mat.Mul(tc.m1(t), tc.m2(t)) })
+			if err != nil {
+				t.Fatalf("Mul returned an unexpected error: %v", err)
+			}
+			if got != nil {
+				assertMat(t, got, want)
+			}
+		})
+	}
+
+	t.Run("float64", func(t *testing.T) {
+		got, err := mat.Mul(
+			mustNew(t, [][]float64{{1.5, -2}, {0, 4}}),
+			mustNew(t, [][]float64{{2, 3}, {7, -0.25}}),
+		)
+		if err != nil {
+			t.Fatalf("Mul returned an unexpected error: %v", err)
+		}
+
+		assertMat(t, got, [][]float64{{3, -6}, {0, -1}})
 	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
 
-	m2, err := mat.New([][]int{
-		{1, 1, 1},
-		{1, 1, 1},
-		{1, 1, 1},
+	t.Run("mismatched rows", func(t *testing.T) {
+		_, err := mat.Mul(mustNew(t, [][]int{{1, 2}}), mustNew(t, [][]int{{1, 2}, {3, 4}}))
+		if err == nil {
+			t.Error("expected an error for mismatched row counts")
+		}
 	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
 
-	expected, err := mat.New([][]int{
-		{1, 2, 3},
-		{4, 5, 6},
-		{7, 8, 9},
+	t.Run("mismatched columns", func(t *testing.T) {
+		_, err := mat.Mul(mustNew(t, [][]int{{1, 2}}), mustNew(t, [][]int{{1, 2, 3}}))
+		if err == nil {
+			t.Error("expected an error for mismatched column counts")
+		}
 	})
-	if err != nil {
-		t.Errorf("Error creating matrix: %v", err)
-	}
-
-	result, err := mat.Mul(m1, m2)
-	if err != nil {
-		t.Errorf("Error multiplying matrices element wise: %v", err)
-	}
-
-	if !util.EqualMatrix(result, expected) {
-		t.Errorf("Wrong result in element wise matrix multiplication. Want: %s\nGot: %s", expected, result)
-	}
 }

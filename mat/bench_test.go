@@ -26,9 +26,7 @@ var dotBenchShapes = []dotBenchShape{
 	{"256x256x512", 256, 256, 512},
 }
 
-func benchmarkDot(b *testing.B, usePublicDot bool) {
-	b.Helper()
-
+func BenchmarkDot(b *testing.B) {
 	for _, shape := range dotBenchShapes {
 		b.Run(shape.name, func(b *testing.B) {
 			a, err := Random[float64](shape.m, shape.k)
@@ -44,19 +42,13 @@ func benchmarkDot(b *testing.B, usePublicDot bool) {
 			b.ReportAllocs()
 
 			for b.Loop() {
-				if usePublicDot {
-					result, err := Dot(a, c)
-					if err != nil {
-						b.Fatal(err)
-					}
-
-					dotBenchSink = result.Data[0]
+				result, err := Dot(a, c)
+				if err != nil {
+					b.Fatal(err)
 				}
+
+				dotBenchSink = result.Data[0]
 			}
 		})
 	}
-}
-
-func BenchmarkDotAuto(b *testing.B) {
-	benchmarkDot(b, true)
 }

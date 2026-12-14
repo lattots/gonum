@@ -1,4 +1,4 @@
-.PHONY: test test-v
+.PHONY: test test-v bench
 
 test:
 	@go test ./...

@@ -32,7 +32,7 @@ func New[T number.Num](data [][]T) (*Mat[T], error) {
 		M:      len(data),
 		N:      len(data[0]),
 		Stride: len(data[0]),
-		Data:   flatten(data),
+		Data:   flat,
 	}
 
 	return &m, nil

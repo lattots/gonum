@@ -145,46 +145,36 @@ func (m *Mat[T]) String() string {
 
 	fmt.Fprintf(&sb, "%d x %d\n", m.M, m.N)
 
-	// Indices of the printed rows
-	var rowsToPrint []int
-	if m.M <= 3 {
-		for i := 0; i < m.M; i++ {
-			rowsToPrint = append(rowsToPrint, i)
-		}
-	} else {
-		// -1 represents a marker
-		rowsToPrint = []int{0, 1, -1, m.M - 1}
-	}
-
-	for _, r := range rowsToPrint {
-		// Handle marker
-		if r == -1 {
-			sb.WriteString("...\n")
-			continue
-		}
-
-		var rowElements []string
+	writeRow := func(r int) {
+		row := m.Data[r*m.Stride : r*m.Stride+m.N]
 
 		if m.N <= 3 {
-			for c := range m.N {
-				idx := r*m.Stride + c
-				rowElements = append(rowElements, formatElement(m.Data[idx]))
+			for c, v := range row {
+				if c > 0 {
+					sb.WriteByte(' ')
+				}
+				sb.WriteString(formatElement(v))
 			}
-			sb.WriteString(strings.Join(rowElements, " ") + "\n")
 		} else {
-			idx0 := r*m.Stride + 0
-			idx1 := r*m.Stride + 1
-			idxLast := r*m.Stride + (m.N - 1)
-
-			rowElements = append(
-				rowElements,
-				formatElement(m.Data[idx0]),
-				formatElement(m.Data[idx1]),
-				"...",
-				formatElement(m.Data[idxLast]),
-			)
-			sb.WriteString(strings.Join(rowElements, " ") + "\n")
+			sb.WriteString(formatElement(row[0]))
+			sb.WriteByte(' ')
+			sb.WriteString(formatElement(row[1]))
+			sb.WriteString(" ... ")
+			sb.WriteString(formatElement(row[m.N-1]))
 		}
+
+		sb.WriteByte('\n')
+	}
+
+	if m.M <= 3 {
+		for r := range m.M {
+			writeRow(r)
+		}
+	} else {
+		writeRow(0)
+		writeRow(1)
+		sb.WriteString("...\n")
+		writeRow(m.M - 1)
 	}
 
 	return sb.String()
@@ -196,7 +186,7 @@ func (m *Mat[T]) Slice(
 	rowStart, rowEnd int,
 	colStart, colEnd int,
 ) *Mat[T] {
-	if rowStart == 0 || colStart == 0 {
+	if rowStart < 1 || colStart < 1 {
 		panic("coordinates in mat.Slice are 1-based")
 	}
 	if rowEnd > m.M || colEnd > m.N {

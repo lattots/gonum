@@ -44,10 +44,6 @@ func dotSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
 		m1Row := m1.Data[i*m1.Stride : i*m1.Stride+m1.N]
 
 		for m1i, m1v := range m1Row {
-			if m1v == 0 {
-				continue
-			}
-
 			m2Row := m2.Data[m1i*m2.Stride : m1i*m2.Stride+m2.N]
 
 			for m2i, m2v := range m2Row {

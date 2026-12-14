@@ -1,6 +1,7 @@
 package mat_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/lattots/gonum/mat"
@@ -117,6 +118,70 @@ func TestDotDoesNotModifyInputs(t *testing.T) {
 
 	assertMat(t, a, aData)
 	assertMat(t, b, bData)
+}
+
+// Dot must follow IEEE 754 rules: 0 * Inf and anything * NaN are NaN, so a
+// zero in the left matrix must not hide an Inf or NaN in the right matrix.
+func TestDotIEEESpecialValues(t *testing.T) {
+	t.Run("zero times infinity", func(t *testing.T) {
+		got, err := mat.Dot(
+			mustNew(t, [][]float64{{0}}),
+			mustNew(t, [][]float64{{math.Inf(1)}}),
+		)
+		if err != nil {
+			t.Fatalf("Dot returned an unexpected error: %v", err)
+		}
+
+		if v := got.At(1, 1); !math.IsNaN(v) {
+			t.Errorf("0 * +Inf: got %v, want NaN", v)
+		}
+	})
+
+	t.Run("zero times NaN", func(t *testing.T) {
+		got, err := mat.Dot(
+			mustNew(t, [][]float64{{1, 0}}),
+			mustNew(t, [][]float64{{2}, {math.NaN()}}),
+		)
+		if err != nil {
+			t.Fatalf("Dot returned an unexpected error: %v", err)
+		}
+
+		if v := got.At(1, 1); !math.IsNaN(v) {
+			t.Errorf("1*2 + 0*NaN: got %v, want NaN", v)
+		}
+	})
+
+	t.Run("parallel path", func(t *testing.T) {
+		// Large enough to use the blocked parallel algorithm. The left
+		// matrix is all zeros and the right matrix has +Inf in row 1, so
+		// every element of result column 1 is a sum containing 0 * Inf.
+		const size = 130
+
+		a, err := mat.Zeros[float64](size, size)
+		if err != nil {
+			t.Fatalf("Zeros returned an error: %v", err)
+		}
+
+		b, err := mat.Ones[float64](size, size)
+		if err != nil {
+			t.Fatalf("Ones returned an error: %v", err)
+		}
+		b.Set(1, 1, math.Inf(1))
+
+		got, err := mat.Dot(a, b)
+		if err != nil {
+			t.Fatalf("Dot returned an unexpected error: %v", err)
+		}
+
+		for i := 1; i <= size; i++ {
+			if v := got.At(i, 1); !math.IsNaN(v) {
+				t.Fatalf("result (%d, 1): got %v, want NaN", i, v)
+			}
+			if v := got.At(i, 2); v != 0 {
+				t.Fatalf("result (%d, 2): got %v, want 0", i, v)
+			}
+		}
+	})
 }
 
 func TestDotDimensionMismatch(t *testing.T) {

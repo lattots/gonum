@@ -89,7 +89,7 @@ func CosineSimilarity[T number.Num](v1, v2 *Mat[T]) float64 {
 	if !v1.IsVector() || !v2.IsVector() {
 		panic("inputs must be vector-shaped matrices for cosine similarity")
 	}
-	if len(v1.Data) != len(v2.Data) {
+	if v1.vecLen() != v2.vecLen() {
 		panic("vector dimensions must match to calculate cosine similarity")
 	}
 

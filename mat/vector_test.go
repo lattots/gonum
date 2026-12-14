@@ -265,10 +265,43 @@ func TestCosineSimilarity(t *testing.T) {
 		}
 	})
 
+	t.Run("plain and view", func(t *testing.T) {
+		var got float64
+		expectNoPanic(t, "CosineSimilarity", func() {
+			got = mat.CosineSimilarity(mustNew(t, v1Data), viewOf(t, v2Data))
+		})
+		if !approxEqual(got, want) {
+			t.Errorf("plain, view: got %v, want %v", got, want)
+		}
+
+		expectNoPanic(t, "CosineSimilarity", func() {
+			got = mat.CosineSimilarity(viewOf(t, v1Data), mustNew(t, v2Data))
+		})
+		if !approxEqual(got, want) {
+			t.Errorf("view, plain: got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("row and column", func(t *testing.T) {
+		row := mat.T(mustNew(t, v1Data))
+
+		var got float64
+		expectNoPanic(t, "CosineSimilarity", func() {
+			got = mat.CosineSimilarity(row, mustNew(t, v2Data))
+		})
+		if !approxEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
 	t.Run("mismatched lengths panic", func(t *testing.T) {
 		v3 := mustNew(t, [][]float64{{1}, {2}, {3}})
 		v4 := mustNew(t, [][]float64{{-1}, {0}, {2}, {4}})
 		expectPanic(t, "CosineSimilarity mismatch", func() { mat.CosineSimilarity(v3, v4) })
+
+		// A 2-element column view whose Data slice happens to have 3 elements.
+		v2View := viewOf(t, [][]float64{{1}, {2}})
+		expectPanic(t, "CosineSimilarity 3 vs 2-element view", func() { mat.CosineSimilarity(v3, v2View) })
 	})
 
 	t.Run("zero vector panics", func(t *testing.T) {

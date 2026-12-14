@@ -249,6 +249,9 @@ func TestSlice(t *testing.T) {
 			{"row end past M", 2, 4, 1, 1},
 			{"row start zero", 0, 1, 1, 1},
 			{"column start zero", 1, 1, 0, 1},
+			{"row start negative", -1, 1, 1, 1},
+			{"column start negative", 2, 2, -1, 1},
+			{"column start negative, full rows", 2, 3, -2, 4},
 			{"rows inverted", 2, 1, 1, 1},
 			{"columns inverted", 1, 1, 3, 2},
 		}

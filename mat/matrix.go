@@ -117,12 +117,12 @@ func (m *Mat[T]) Set(i, j int, val T) {
 }
 
 func Transpose[T number.Num](m *Mat[T]) *Mat[T] {
-	newData := make([]T, len(m.Data))
+	newData := make([]T, m.M*m.N)
 
 	// Map old indices to transposed indices in the new matrix
 	for r := range m.M {
 		for c := range m.N {
-			oldIdx := r*m.N + c
+			oldIdx := r*m.Stride + c
 			newIdx := c*m.M + r
 			newData[newIdx] = m.Data[oldIdx]
 		}
@@ -166,15 +166,15 @@ func (m *Mat[T]) String() string {
 		var rowElements []string
 
 		if m.N <= 3 {
-			for c := 0; c < m.N; c++ {
-				idx := r*m.N + c
+			for c := range m.N {
+				idx := r*m.Stride + c
 				rowElements = append(rowElements, formatElement(m.Data[idx]))
 			}
 			sb.WriteString(strings.Join(rowElements, " ") + "\n")
 		} else {
-			idx0 := r*m.N + 0
-			idx1 := r*m.N + 1
-			idxLast := r*m.N + (m.N - 1)
+			idx0 := r*m.Stride + 0
+			idx1 := r*m.Stride + 1
+			idxLast := r*m.Stride + (m.N - 1)
 
 			rowElements = append(
 				rowElements,
@@ -191,11 +191,21 @@ func (m *Mat[T]) String() string {
 }
 
 // Slice creates a view of a submatrix without copying the underlying data.
-// Coordinates are 1-indexed and inclusive.
+// Coordinates are 1-based and inclusive.
 func (m *Mat[T]) Slice(
 	rowStart, rowEnd int,
 	colStart, colEnd int,
 ) *Mat[T] {
+	if rowStart == 0 || colStart == 0 {
+		panic("coordinates in mat.Slice are 1-based")
+	}
+	if rowEnd > m.M || colEnd > m.N {
+		panic("can't slice matrix past its limits")
+	}
+	if rowStart > rowEnd || colStart > colEnd {
+		panic("start index must be greater than or equal to end index")
+	}
+
 	start := (rowStart-1)*m.Stride + (colStart - 1)
 	end := (rowEnd-1)*m.Stride + colEnd
 
@@ -208,10 +218,13 @@ func (m *Mat[T]) Slice(
 }
 
 func Scale[T number.Num](m *Mat[T], scalar T) *Mat[T] {
-	data := make([]T, len(m.Data))
-	for i := range m.Data {
-		data[i] = m.Data[i] * scalar
+	data := make([]T, m.M*m.N)
+	for r := range m.M {
+		for c := range m.N {
+			data[r*m.N+c] = m.Data[r*m.Stride+c] * scalar
+		}
 	}
+
 	return &Mat[T]{
 		M:      m.M,
 		N:      m.N,
@@ -221,10 +234,13 @@ func Scale[T number.Num](m *Mat[T], scalar T) *Mat[T] {
 }
 
 func Add[T number.Num](m *Mat[T], scalar T) *Mat[T] {
-	data := make([]T, len(m.Data))
-	for i := range m.Data {
-		data[i] = m.Data[i] + scalar
+	data := make([]T, m.M*m.N)
+	for r := range m.M {
+		for c := range m.N {
+			data[r*m.N+c] = m.Data[r*m.Stride+c] + scalar
+		}
 	}
+
 	return &Mat[T]{
 		M:      m.M,
 		N:      m.N,
@@ -234,9 +250,11 @@ func Add[T number.Num](m *Mat[T], scalar T) *Mat[T] {
 }
 
 func Map[T number.Num](m *Mat[T], fn func(T) T) *Mat[T] {
-	data := make([]T, len(m.Data))
-	for i := range m.Data {
-		data[i] = fn(m.Data[i])
+	data := make([]T, m.M*m.N)
+	for r := range m.M {
+		for c := range m.N {
+			data[r*m.N+c] = fn(m.Data[r*m.Stride+c])
+		}
 	}
 
 	return &Mat[T]{
@@ -252,10 +270,13 @@ func Min[T number.Num](m *Mat[T]) T {
 		panic("matrix math error: cannot find minimum of an empty matrix")
 	}
 
-	curMin := m.Data[0]
-	for _, val := range m.Data {
-		if val < curMin {
-			curMin = val
+	curMin := m.At(1, 1)
+	for r := range m.M {
+		for c := range m.N {
+			v := m.Data[r*m.Stride+c]
+			if v < curMin {
+				curMin = v
+			}
 		}
 	}
 
@@ -267,43 +288,27 @@ func Max[T number.Num](m *Mat[T]) T {
 		panic("matrix math error: cannot find maximum of an empty matrix")
 	}
 
-	curMax := m.Data[0]
-	for _, val := range m.Data {
-		if val > curMax {
-			curMax = val
+	curMax := m.At(1, 1)
+	for r := range m.M {
+		for c := range m.N {
+			v := m.Data[r*m.Stride+c]
+			if v > curMax {
+				curMax = v
+			}
 		}
 	}
 
 	return curMax
 }
 
+// SliceRows creates a view of the rows in a submatrix without copying the underlying data.
+// Coordinates are 1-based and inclusive.
 func SliceRows[T number.Num](m *Mat[T], start, end int) *Mat[T] {
-	if start < 0 {
-		start = 0
-	}
-	if end > m.M {
-		end = m.M
-	}
-	if start >= end {
-		panic("start row index can't be greater than end index")
-	}
-
-	slicedRows := end - start
-	startIndex := start * m.N
-	endIndex := end * m.N
-
-	data := make([]T, slicedRows*m.N)
-	copy(data, m.Data[startIndex:endIndex])
-
-	return &Mat[T]{
-		M:      slicedRows,
-		N:      m.N,
-		Stride: m.N,
-		Data:   data,
-	}
+	return m.Slice(start, end, 1, m.N)
 }
 
 // GetRows creates a new matrix from the rows at specified indices in the source matrix.
+// Indices are 1-based.
 func GetRows[T number.Num](m *Mat[T], indices []int) *Mat[T] {
 	if len(indices) == 0 {
 		panic("indices slice cannot be empty")
@@ -314,11 +319,11 @@ func GetRows[T number.Num](m *Mat[T], indices []int) *Mat[T] {
 	data := make([]T, numRows*numCols)
 
 	for i, rowIdx := range indices {
-		if rowIdx < 0 || rowIdx >= m.M {
-			panic(fmt.Sprintf("row index %d out of bounds [0, %d)", rowIdx, m.M))
+		if rowIdx <= 0 || rowIdx > m.M {
+			panic(fmt.Sprintf("row index %d out of bounds [1, %d]", rowIdx, m.M))
 		}
 
-		srcStart := rowIdx * m.Stride
+		srcStart := (rowIdx - 1) * m.Stride
 		srcEnd := srcStart + numCols
 
 		dstStart := i * numCols

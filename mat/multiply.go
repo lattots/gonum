@@ -171,15 +171,19 @@ func Mul[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
 		return nil, fmt.Errorf("number of columns must be equal in both matrices when performing element wise multiplication. %d != %d", m1.N, m2.N)
 	}
 
-	data := make([]T, len(m1.Data))
-	for i := range m1.Data {
-		data[i] = m1.Data[i] * m2.Data[i]
+	data := make([]T, m1.M*m1.N)
+	for r := range m1.M {
+		for c := range m1.N {
+			v1 := m1.Data[r*m1.Stride+c]
+			v2 := m2.Data[r*m2.Stride+c]
+			data[r*m1.N+c] = v1 * v2
+		}
 	}
 
 	return &Mat[T]{
 		M:      m1.M,
 		N:      m1.N,
-		Stride: m1.Stride,
+		Stride: m1.N,
 		Data:   data,
 	}, nil
 }

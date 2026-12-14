@@ -602,19 +602,46 @@ func TestSliceRows(t *testing.T) {
 		})
 	}
 
-	t.Run("deep copy", func(t *testing.T) {
+	// SliceRows returns a view that shares data with the source matrix.
+	t.Run("shares data with source", func(t *testing.T) {
 		m := mustNew(t, [][]int32{{10, 20}, {30, 40}, {50, 60}})
 
 		var got *mat.Mat[int32]
-		expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(m, 1, 2) })
+		expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(m, 2, 3) })
 		if got == nil {
 			return
 		}
 
-		got.Set(1, 1, 999)
-		if m.At(1, 1) != 10 {
-			t.Error("SliceRows did not copy; modifying the result changed the source")
+		got.Set(1, 2, 999)
+		if v := m.At(2, 2); v != 999 {
+			t.Errorf("write through SliceRows result not visible in source: m.At(2, 2) = %v, want 999", v)
 		}
+
+		m.Set(3, 1, 555)
+		if v := got.At(2, 1); v != 555 {
+			t.Errorf("write to source not visible in SliceRows result: got.At(2, 1) = %v, want 555", v)
+		}
+
+		// Rows outside the slice must be untouched.
+		assertMat(t, mat.SliceRows(m, 1, 1), [][]int32{{10, 20}})
+	})
+
+	t.Run("shares data with source view", func(t *testing.T) {
+		v := viewOf(t, [][]int{{1, 2}, {3, 4}, {5, 6}})
+
+		var got *mat.Mat[int]
+		expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(v, 2, 3) })
+		if got == nil {
+			return
+		}
+
+		got.Set(2, 2, 999)
+		if x := v.At(3, 2); x != 999 {
+			t.Errorf("write through SliceRows result not visible in source view: v.At(3, 2) = %v, want 999", x)
+		}
+
+		// Only the targeted element of the source view changed.
+		assertMat(t, v, [][]int{{1, 2}, {3, 4}, {5, 999}})
 	})
 
 	t.Run("invalid ranges panic", func(t *testing.T) {

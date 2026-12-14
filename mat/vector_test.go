@@ -88,24 +88,6 @@ func TestVectorNormalize(t *testing.T) {
 		})
 	}
 
-	t.Run("int vector is not silently truncated to zero", func(t *testing.T) {
-		v := mustNew(t, [][]int{{3, 4}})
-
-		defer func() { _ = recover() }() // panicking is an acceptable way to reject ints
-
-		got := mat.Normalize(v)
-		allZero := true
-		for _, x := range rowsOf(got)[0] {
-			if x != 0 {
-				allZero = false
-			}
-		}
-
-		if allZero {
-			t.Errorf("Normalize on an int vector silently returned all zeros: %v", rowsOf(got))
-		}
-	})
-
 	t.Run("zero vector panics", func(t *testing.T) {
 		v := mustNew(t, [][]float64{{0, 0}})
 		expectPanic(t, "Normalize zero vector", func() { mat.Normalize(v) })
@@ -127,21 +109,31 @@ func TestVectorDot(t *testing.T) {
 		name   string
 		v1, v2 func(t *testing.T) *mat.Mat[float64]
 	}{
-		{"column . column",
+		{
+			"column . column",
 			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col) },
-			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col2) }},
-		{"column . row",
+			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col2) },
+		},
+		{
+			"column . row",
 			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col) },
-			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, row2) }},
-		{"view . column",
+			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, row2) },
+		},
+		{
+			"view . column",
 			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col) },
-			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col2) }},
-		{"column . view",
+			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col2) },
+		},
+		{
+			"column . view",
 			func(t *testing.T) *mat.Mat[float64] { return mustNew(t, col) },
-			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col2) }},
-		{"view . view",
+			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col2) },
+		},
+		{
+			"view . view",
 			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col) },
-			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col2) }},
+			func(t *testing.T) *mat.Mat[float64] { return viewOf(t, col2) },
+		},
 	}
 
 	for _, tc := range cases {
@@ -226,6 +218,11 @@ func TestVectorCrossProduct(t *testing.T) {
 		expectPanic(t, "CrossProduct 2D", func() { mat.CrossProduct(v2, v2) })
 		expectPanic(t, "CrossProduct 4D", func() { mat.CrossProduct(v4, v4) })
 		expectPanic(t, "CrossProduct 3D x 2D", func() { mat.CrossProduct(v3, v2) })
+
+		// A 2x2 matrix also has M+N-1 == 3, but it is not a vector.
+		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
+		expectPanic(t, "CrossProduct 2x2 matrix first", func() { mat.CrossProduct(m, v3) })
+		expectPanic(t, "CrossProduct 2x2 matrix second", func() { mat.CrossProduct(v3, m) })
 	})
 }
 

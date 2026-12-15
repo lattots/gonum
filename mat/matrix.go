@@ -2,7 +2,7 @@ package mat
 
 import (
 	"fmt"
-	"math/rand"
+	"math/rand/v2"
 	"strings"
 
 	"github.com/lattots/gonum/number"
@@ -71,22 +71,34 @@ func Ones[T number.Num](m, n int) (*Mat[T], error) {
 	}, nil
 }
 
-// Random creates a new matrix with random values ranging from 0-1.
-func Random[T number.Num](m, n int) (*Mat[T], error) {
+// Random creates a matrix with random values from range lo-hi.
+// Pass nil for r to use a random seed.
+func Random[T number.Num](m, n int, lo, hi T, r *rand.Rand) (*Mat[T], error) {
 	if m <= 0 || n <= 0 {
 		return nil, fmt.Errorf("dimensions of matrices must be above zero")
 	}
+	if lo >= hi {
+		return nil, fmt.Errorf("lo must be less than hi")
+	}
+
+	// Initialize random generator when no generator is provided.
+	if r == nil {
+		r = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
 
 	data := make([]T, m*n)
-	for i := range data {
-		var zero T
-		switch any(zero).(type) {
-		case int, int8, int16, int32, int64:
-			data[i] = T(rand.Intn(2))
-		case float32:
-			data[i] = T(rand.Float32())
-		case float64:
-			data[i] = T(rand.Float64())
+	switch any(lo).(type) {
+	case float32, float64:
+		flo, span := float64(lo), float64(hi)-float64(lo)
+		for i := range data {
+			data[i] = T(flo + span*r.Float64())
+		}
+	default:
+		// uint64 arithmetic wraps correctly, so even int8(-128)..127 or the full
+		// int64 range work without overflow.
+		span := uint64(hi) - uint64(lo)
+		for i := range data {
+			data[i] = lo + T(r.Uint64N(span))
 		}
 	}
 

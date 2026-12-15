@@ -29,12 +29,12 @@ var dotBenchShapes = []dotBenchShape{
 func BenchmarkDot(b *testing.B) {
 	for _, shape := range dotBenchShapes {
 		b.Run(shape.name, func(b *testing.B) {
-			a, err := Random[float64](shape.m, shape.k)
+			a, err := Random(shape.m, shape.k, -4.0, 4.0, nil)
 			if err != nil {
 				b.Fatal(err)
 			}
 
-			c, err := Random[float64](shape.k, shape.n)
+			c, err := Random(shape.k, shape.n, -4.0, 4.0, nil)
 			if err != nil {
 				b.Fatal(err)
 			}

@@ -1,9 +1,13 @@
 package mat_test
 
 import (
+	"math"
+	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/lattots/gonum/mat"
+	"github.com/lattots/gonum/number"
 )
 
 func TestNew(t *testing.T) {
@@ -72,7 +76,7 @@ func TestZerosOnesRandomDimensions(t *testing.T) {
 		if _, err := mat.Ones[int](d.m, d.n); err == nil {
 			t.Errorf("Ones(%d, %d): expected an error", d.m, d.n)
 		}
-		if _, err := mat.Random[float64](d.m, d.n); err == nil {
+		if _, err := mat.Random(d.m, d.n, -1.0, 1, nil); err == nil {
 			t.Errorf("Random(%d, %d): expected an error", d.m, d.n)
 		}
 	}
@@ -104,56 +108,173 @@ func TestOnes(t *testing.T) {
 }
 
 func TestRandom(t *testing.T) {
-	t.Run("float64", func(t *testing.T) {
-		m, err := mat.Random[float64](10, 10)
+	t.Run("float64 shape and range", func(t *testing.T) {
+		m, err := mat.Random(10, 20, -3.0, 5.0, nil)
 		if err != nil {
 			t.Fatalf("Random returned an error: %v", err)
 		}
 
-		if m.M != 10 || m.N != 10 || m.Stride != 10 || len(m.Data) != 100 {
+		if m.M != 10 || m.N != 20 || m.Stride != 20 || len(m.Data) != 200 {
 			t.Fatalf("wrong shape: M=%d N=%d Stride=%d len=%d", m.M, m.N, m.Stride, len(m.Data))
 		}
 
-		allEqual := true
-		for _, v := range m.Data {
-			if v < 0 || v >= 1 {
-				t.Errorf("value out of range [0, 1): %v", v)
-			}
-			if v != m.Data[0] {
-				allEqual = false
-			}
-		}
-
-		if allEqual {
-			t.Error("all 100 random values are identical")
-		}
+		assertInRange(t, m, -3, 5)
+		assertSpread(t, m, -3, 5)
 	})
 
-	t.Run("float32", func(t *testing.T) {
-		m, err := mat.Random[float32](5, 5)
+	t.Run("float32 shape and range", func(t *testing.T) {
+		m, err := mat.Random[float32](10, 10, -1, 1, nil)
 		if err != nil {
 			t.Fatalf("Random returned an error: %v", err)
 		}
 
-		for _, v := range m.Data {
-			if v < 0 || v >= 1 {
-				t.Errorf("value out of range [0, 1): %v", v)
-			}
-		}
+		assertInRange(t, m, -1, 1)
+		assertSpread(t, m, -1, 1)
 	})
 
-	t.Run("int", func(t *testing.T) {
-		m, err := mat.Random[int](5, 5)
+	t.Run("int covers every value in range", func(t *testing.T) {
+		// 600 rolls of a six-sided die. The chance of missing a face is
+		// about 6 * (5/6)^600, which is negligible.
+		m, err := mat.Random(20, 30, 1, 7, nil)
 		if err != nil {
 			t.Fatalf("Random returned an error: %v", err)
 		}
 
+		assertInRange(t, m, 1, 7)
+
+		seen := map[int]bool{}
 		for _, v := range m.Data {
-			if v != 0 && v != 1 {
-				t.Errorf("value out of range [0, 1]: %v", v)
+			seen[v] = true
+		}
+		for v := 1; v < 7; v++ {
+			if !seen[v] {
+				t.Errorf("value %d never generated in 600 draws from [1, 7)", v)
 			}
 		}
 	})
+
+	t.Run("int negative range", func(t *testing.T) {
+		m, err := mat.Random(10, 10, -50, -10, nil)
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		assertInRange(t, m, -50, -10)
+		assertSpread(t, m, -50, -10)
+	})
+
+	t.Run("int span of one", func(t *testing.T) {
+		m, err := mat.Random(3, 3, 5, 6, nil)
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		assertMat(t, m, [][]int{{5, 5, 5}, {5, 5, 5}, {5, 5, 5}})
+	})
+
+	t.Run("int8 full range does not overflow", func(t *testing.T) {
+		// hi - lo = 255 does not fit in an int8.
+		m, err := mat.Random[int8](20, 20, math.MinInt8, math.MaxInt8, nil)
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		assertInRange(t, m, math.MinInt8, math.MaxInt8)
+		assertSpread(t, m, math.MinInt8, math.MaxInt8)
+	})
+
+	t.Run("int64 full range does not overflow", func(t *testing.T) {
+		m, err := mat.Random[int64](10, 10, math.MinInt64, math.MaxInt64, nil)
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		assertInRange(t, m, math.MinInt64, math.MaxInt64)
+		assertSpread(t, m, math.MinInt64, math.MaxInt64)
+	})
+
+	t.Run("same seed gives same values", func(t *testing.T) {
+		a, err := mat.Random(4, 5, -1.0, 1.0, rand.New(rand.NewPCG(1, 2)))
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		b, err := mat.Random(4, 5, -1.0, 1.0, rand.New(rand.NewPCG(1, 2)))
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		assertMat(t, b, rowsOf(a))
+	})
+
+	t.Run("different seeds give different values", func(t *testing.T) {
+		a, err := mat.Random(4, 5, -1.0, 1.0, rand.New(rand.NewPCG(1, 2)))
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		b, err := mat.Random(4, 5, -1.0, 1.0, rand.New(rand.NewPCG(3, 4)))
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		if slices.Equal(a.Data, b.Data) {
+			t.Error("different seeds produced identical matrices")
+		}
+	})
+
+	t.Run("nil generator is randomly seeded", func(t *testing.T) {
+		a, err := mat.Random(4, 5, -1.0, 1.0, nil)
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		b, err := mat.Random(4, 5, -1.0, 1.0, nil)
+		if err != nil {
+			t.Fatalf("Random returned an error: %v", err)
+		}
+
+		if slices.Equal(a.Data, b.Data) {
+			t.Error("two calls with a nil generator produced identical matrices")
+		}
+	})
+}
+
+// assertInRange checks that every element of m lies in [lo, hi).
+func assertInRange[T number.Num](t *testing.T, m *mat.Mat[T], lo, hi T) {
+	t.Helper()
+
+	for i := 1; i <= m.M; i++ {
+		for j := 1; j <= m.N; j++ {
+			if v := m.At(i, j); v < lo || v >= hi {
+				t.Errorf("value at (%d, %d) out of range [%v, %v): %v", i, j, lo, hi, v)
+			}
+		}
+	}
+}
+
+// assertSpread checks that m has values in both the lower and upper half of
+// [lo, hi). This catches a generator that ignores lo or hi, or that always
+// returns the same value.
+func assertSpread[T number.Num](t *testing.T, m *mat.Mat[T], lo, hi T) {
+	t.Helper()
+
+	mid := float64(lo)/2 + float64(hi)/2
+
+	var below, above bool
+	for i := 1; i <= m.M; i++ {
+		for j := 1; j <= m.N; j++ {
+			if float64(m.At(i, j)) < mid {
+				below = true
+			} else {
+				above = true
+			}
+		}
+	}
+
+	if !below || !above {
+		t.Errorf("values not spread over [%v, %v): below midpoint=%v, above midpoint=%v", lo, hi, below, above)
+	}
 }
 
 func TestAtSet(t *testing.T) {

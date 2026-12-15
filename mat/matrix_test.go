@@ -225,6 +225,46 @@ func TestSlice(t *testing.T) {
 		}
 	})
 
+	t.Run("append to view does not modify parent", func(t *testing.T) {
+		cases := []struct {
+			name                               string
+			rowStart, rowEnd, colStart, colEnd int
+		}{
+			{"inner block", 1, 2, 2, 3},
+			{"single element", 2, 2, 2, 2},
+			{"full rows", 1, 2, 1, 4},
+			{"ends at last element", 2, 3, 3, 4},
+		}
+
+		for _, tc := range cases {
+			m := newParent(t)
+			want := rowsOf(m)
+			v := m.Slice(tc.rowStart, tc.rowEnd, tc.colStart, tc.colEnd)
+
+			if cap(v.Data) != len(v.Data) {
+				t.Errorf("%s: view has spare capacity into parent: len=%d cap=%d",
+					tc.name, len(v.Data), cap(v.Data))
+			}
+
+			_ = append(v.Data, -1, -2, -3)
+
+			assertMat(t, m, want)
+		}
+	})
+
+	t.Run("append to view of a view does not modify parents", func(t *testing.T) {
+		m := newParent(t)
+		want := rowsOf(m)
+		outer := m.Slice(1, 3, 1, 3)
+		wantOuter := rowsOf(outer)
+		inner := outer.Slice(1, 2, 1, 2)
+
+		_ = append(inner.Data, -1, -2, -3)
+
+		assertMat(t, outer, wantOuter)
+		assertMat(t, m, want)
+	})
+
 	t.Run("view bounds are enforced", func(t *testing.T) {
 		m := newParent(t)
 		v := m.Slice(1, 2, 1, 2)

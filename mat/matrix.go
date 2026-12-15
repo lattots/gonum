@@ -193,7 +193,7 @@ func (m *Mat[T]) Slice(
 		panic("can't slice matrix past its limits")
 	}
 	if rowStart > rowEnd || colStart > colEnd {
-		panic("start index must be greater than or equal to end index")
+		panic("start index must be less than or equal to end index")
 	}
 
 	start := (rowStart-1)*m.Stride + (colStart - 1)
@@ -203,7 +203,7 @@ func (m *Mat[T]) Slice(
 		M:      rowEnd - rowStart + 1,
 		N:      colEnd - colStart + 1,
 		Stride: m.Stride,
-		Data:   m.Data[start:end],
+		Data:   m.Data[start:end:end],
 	}
 }
 

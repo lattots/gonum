@@ -641,13 +641,12 @@ func TestMatrixTranspose(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := mustNew(t, tc.in)
 			assertMat(t, mat.T(m), tc.want)
-			assertMat(t, mat.Transpose(m), tc.want)
 			assertMat(t, mat.T(mat.T(m)), tc.in)
 		})
 
 		t.Run(tc.name+"/view", func(t *testing.T) {
 			var got *mat.Mat[float64]
-			expectNoPanic(t, "Transpose", func() { got = mat.Transpose(viewOf(t, tc.in)) })
+			expectNoPanic(t, "Transpose", func() { got = mat.T(viewOf(t, tc.in)) })
 			if got != nil {
 				assertMat(t, got, tc.want)
 			}

@@ -126,7 +126,8 @@ func (m *Mat[T]) Set(i, j int, val T) {
 	m.Data[m.index(i, j)] = val
 }
 
-func Transpose[T number.Num](m *Mat[T]) *Mat[T] {
+// Transpose a matrix. Allocates a new matrix.
+func T[T number.Num](m *Mat[T]) *Mat[T] {
 	newData := make([]T, m.M*m.N)
 
 	// Map old indices to transposed indices in the new matrix
@@ -144,10 +145,6 @@ func Transpose[T number.Num](m *Mat[T]) *Mat[T] {
 		Stride: m.M,
 		Data:   newData,
 	}
-}
-
-func T[T number.Num](m *Mat[T]) *Mat[T] {
-	return Transpose(m)
 }
 
 func (m *Mat[T]) String() string {

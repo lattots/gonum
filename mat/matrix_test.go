@@ -538,7 +538,7 @@ func TestMatrixScale(t *testing.T) {
 	})
 }
 
-func TestMatrixAdd(t *testing.T) {
+func TestMatrixAddScalar(t *testing.T) {
 	data := [][]float64{
 		{1.1, 2.2, 3.3},
 		{4.4, 5.5, 6.6},
@@ -556,13 +556,13 @@ func TestMatrixAdd(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := mustNew(t, data)
-			assertMat(t, mat.Add(m, tc.scalar), tc.want)
+			assertMat(t, mat.AddScalar(m, tc.scalar), tc.want)
 			assertMat(t, m, data)
 		})
 
 		t.Run(tc.name+"/view", func(t *testing.T) {
 			var got *mat.Mat[float64]
-			expectNoPanic(t, "Add", func() { got = mat.Add(viewOf(t, data), tc.scalar) })
+			expectNoPanic(t, "AddScalar", func() { got = mat.AddScalar(viewOf(t, data), tc.scalar) })
 			if got != nil {
 				assertMat(t, got, tc.want)
 			}
@@ -724,6 +724,56 @@ func TestMatrixMax(t *testing.T) {
 	t.Run("empty matrix panics", func(t *testing.T) {
 		empty := &mat.Mat[float64]{Data: []float64{}}
 		expectPanic(t, "Max on empty matrix", func() { mat.Max(empty) })
+	})
+}
+
+// Min and Max propagate NaN: if any element is NaN, the result is NaN,
+// wherever the NaN is.
+func TestMatrixMinMaxNaN(t *testing.T) {
+	nan := math.NaN()
+
+	cases := []struct {
+		name string
+		data [][]float64
+	}{
+		{"first", [][]float64{{nan, 1, 2}, {3, 4, 5}}},
+		{"middle", [][]float64{{1, 2, 3}, {4, nan, 5}}},
+		{"last", [][]float64{{1, 2, 3}, {4, 5, nan}}},
+		{"all", [][]float64{{nan, nan}, {nan, nan}}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mustNew(t, tc.data)
+			if got := mat.Min(m); !math.IsNaN(got) {
+				t.Errorf("Min: got %v, want NaN", got)
+			}
+			if got := mat.Max(m); !math.IsNaN(got) {
+				t.Errorf("Max: got %v, want NaN", got)
+			}
+		})
+
+		t.Run(tc.name+"/view", func(t *testing.T) {
+			var gotMin, gotMax float64
+			expectNoPanic(t, "Min", func() { gotMin = mat.Min(viewOf(t, tc.data)) })
+			expectNoPanic(t, "Max", func() { gotMax = mat.Max(viewOf(t, tc.data)) })
+			if !math.IsNaN(gotMin) {
+				t.Errorf("Min: got %v, want NaN", gotMin)
+			}
+			if !math.IsNaN(gotMax) {
+				t.Errorf("Max: got %v, want NaN", gotMax)
+			}
+		})
+	}
+
+	t.Run("float32", func(t *testing.T) {
+		m := mustNew(t, [][]float32{{1, float32(nan), 2}})
+		if got := mat.Min(m); !math.IsNaN(float64(got)) {
+			t.Errorf("Min: got %v, want NaN", got)
+		}
+		if got := mat.Max(m); !math.IsNaN(float64(got)) {
+			t.Errorf("Max: got %v, want NaN", got)
+		}
 	})
 }
 

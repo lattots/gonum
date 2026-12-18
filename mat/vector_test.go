@@ -99,7 +99,7 @@ func TestVectorNormalize(t *testing.T) {
 	})
 }
 
-func TestVectorDot(t *testing.T) {
+func TestDot(t *testing.T) {
 	col := [][]float64{{1}, {2}, {3}}
 	col2 := [][]float64{{4}, {-5}, {6}}
 	row2 := [][]float64{{4, -5, 6}}
@@ -139,7 +139,7 @@ func TestVectorDot(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got float64
-			expectNoPanic(t, "VectorDot", func() { got = mat.VectorDot(tc.v1(t), tc.v2(t)) })
+			expectNoPanic(t, "Dot", func() { got = mat.Dot(tc.v1(t), tc.v2(t)) })
 			if !approxEqual(got, want) {
 				t.Errorf("got %v, want %v", got, want)
 			}
@@ -147,7 +147,7 @@ func TestVectorDot(t *testing.T) {
 	}
 
 	t.Run("int", func(t *testing.T) {
-		got := mat.VectorDot(mustNew(t, [][]int{{1, 2, 3}}), mustNew(t, [][]int{{4, 5, 6}}))
+		got := mat.Dot(mustNew(t, [][]int{{1, 2, 3}}), mustNew(t, [][]int{{4, 5, 6}}))
 		if got != 32 {
 			t.Errorf("got %v, want 32", got)
 		}
@@ -156,14 +156,14 @@ func TestVectorDot(t *testing.T) {
 	t.Run("mismatched lengths panic", func(t *testing.T) {
 		v1 := mustNew(t, [][]float64{{1}, {2}, {3}})
 		v2 := mustNew(t, [][]float64{{4}, {5}, {6}, {7}})
-		expectPanic(t, "VectorDot mismatch", func() { mat.VectorDot(v1, v2) })
+		expectPanic(t, "Dot mismatch", func() { mat.Dot(v1, v2) })
 	})
 
 	t.Run("non-vector panics", func(t *testing.T) {
 		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
 		v := mustNew(t, [][]float64{{1, 2, 3, 4}})
-		expectPanic(t, "VectorDot 2x2", func() { mat.VectorDot(m, v) })
-		expectPanic(t, "VectorDot 2x2 second", func() { mat.VectorDot(v, m) })
+		expectPanic(t, "Dot 2x2", func() { mat.Dot(m, v) })
+		expectPanic(t, "Dot 2x2 second", func() { mat.Dot(v, m) })
 	})
 }
 
@@ -291,6 +291,34 @@ func TestCosineSimilarity(t *testing.T) {
 		})
 		if !approxEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
+	// The dot product of these vectors does not fit in the element type, so
+	// it must be accumulated in a wider type to give the right result.
+	t.Run("int8 does not overflow", func(t *testing.T) {
+		v := mustNew(t, [][]int8{{100, 100}}) // v·v = 20000 > MaxInt8
+		if got := mat.CosineSimilarity(v, v); !approxEqual(got, 1) {
+			t.Errorf("parallel: got %v, want 1", got)
+		}
+
+		neg := mustNew(t, [][]int8{{-100, -100}})
+		if got := mat.CosineSimilarity(v, neg); !approxEqual(got, -1) {
+			t.Errorf("opposite: got %v, want -1", got)
+		}
+	})
+
+	t.Run("int16 does not overflow", func(t *testing.T) {
+		v := mustNew(t, [][]int16{{30000}, {30000}}) // v·v = 1.8e9 > MaxInt16
+		if got := mat.CosineSimilarity(v, v); !approxEqual(got, 1) {
+			t.Errorf("got %v, want 1", got)
+		}
+	})
+
+	t.Run("int32 does not overflow", func(t *testing.T) {
+		v := mustNew(t, [][]int32{{2_000_000_000, 2_000_000_000}}) // v·v = 8e18 > MaxInt32
+		if got := mat.CosineSimilarity(v, v); !approxEqual(got, 1) {
+			t.Errorf("got %v, want 1", got)
 		}
 	})
 

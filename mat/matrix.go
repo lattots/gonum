@@ -2,6 +2,7 @@ package mat
 
 import (
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"strings"
 
@@ -24,9 +25,6 @@ func New[T number.Num](data [][]T) (*Mat[T], error) {
 	}
 
 	flat := flatten(data)
-	if flat == nil {
-		return nil, fmt.Errorf("failed to flatten the original data")
-	}
 
 	m := Mat[T]{
 		M:      len(data),
@@ -235,7 +233,7 @@ func Scale[T number.Num](m *Mat[T], scalar T) *Mat[T] {
 	}
 }
 
-func Add[T number.Num](m *Mat[T], scalar T) *Mat[T] {
+func AddScalar[T number.Num](m *Mat[T], scalar T) *Mat[T] {
 	data := make([]T, m.M*m.N)
 	for r := range m.M {
 		for c := range m.N {
@@ -267,15 +265,23 @@ func Map[T number.Num](m *Mat[T], fn func(T) T) *Mat[T] {
 	}
 }
 
+// Min returns the smallest value in the matrix. NaN propagates.
 func Min[T number.Num](m *Mat[T]) T {
 	if len(m.Data) == 0 {
-		panic("matrix math error: cannot find minimum of an empty matrix")
+		panic("cannot find minimum of an empty matrix")
 	}
 
 	curMin := m.At(1, 1)
+	if math.IsNaN(float64(curMin)) {
+		return T(math.NaN())
+	}
+
 	for r := range m.M {
 		for c := range m.N {
 			v := m.Data[r*m.Stride+c]
+			if math.IsNaN(float64(v)) {
+				return T(math.NaN())
+			}
 			if v < curMin {
 				curMin = v
 			}
@@ -285,15 +291,23 @@ func Min[T number.Num](m *Mat[T]) T {
 	return curMin
 }
 
+// Max returns the greatest value in the matrix. NaN propagates.
 func Max[T number.Num](m *Mat[T]) T {
 	if len(m.Data) == 0 {
-		panic("matrix math error: cannot find maximum of an empty matrix")
+		panic("cannot find maximum of an empty matrix")
 	}
 
 	curMax := m.At(1, 1)
+	if math.IsNaN(float64(curMax)) {
+		return T(math.NaN())
+	}
+
 	for r := range m.M {
 		for c := range m.N {
 			v := m.Data[r*m.Stride+c]
+			if math.IsNaN(float64(v)) {
+				return T(math.NaN())
+			}
 			if v > curMax {
 				curMax = v
 			}
@@ -354,10 +368,6 @@ func isComplete[T number.Num](data [][]T) bool {
 }
 
 func flatten[T number.Num](data [][]T) []T {
-	if len(data) == 0 {
-		return nil
-	}
-
 	totalElements := 0
 	for i := range len(data) {
 		totalElements += len(data[i])

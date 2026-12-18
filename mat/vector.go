@@ -1,7 +1,6 @@
 package mat
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/lattots/gonum/number"
@@ -14,17 +13,17 @@ func (m *Mat[T]) IsVector() bool {
 // Length calculates the Euclidean norm (length) of a column or row vector
 func (m *Mat[T]) Length() float64 {
 	if !m.IsVector() {
-		panic("matrix math error: cannot calculate length of a non-vector matrix")
+		panic(ErrNotVector)
 	}
 
-	isRow := m.N == 1
+	isCol := m.N == 1
 
 	numElements := m.M + m.N - 1 // Number of elements is the larger of the one
 
 	var sum float64
 	for i := range numElements {
 		var v float64
-		if isRow {
+		if isCol {
 			v = float64(m.Data[i*m.Stride])
 		} else {
 			v = float64(m.Data[i])
@@ -35,11 +34,11 @@ func (m *Mat[T]) Length() float64 {
 	return math.Sqrt(sum)
 }
 
-// Normalize scales a vector matrix to a length of 1.
+// Normalize scales a vector matrix to a length of 1. Panics if the length is 0.
 func Normalize[T number.Float](v *Mat[T]) *Mat[T] {
 	length := v.Length()
 	if length == 0 {
-		panic("cannot normalize a vector of length 0")
+		panic(ErrZeroLength)
 	}
 
 	return Map(v, func(val T) T {
@@ -47,19 +46,28 @@ func Normalize[T number.Float](v *Mat[T]) *Mat[T] {
 	})
 }
 
-// VectorDot computes the vector dot product (returning a scalar value).
-func VectorDot[T number.Num](v1, v2 *Mat[T]) T {
+// Dot calculates the dot product of two vectors. Panics if v1 and v2 aren't vectors with same dimensions.
+func Dot[T number.Num](v1, v2 *Mat[T]) T {
 	if !v1.IsVector() || !v2.IsVector() {
-		panic("inputs must be vectors for a vector dot product")
+		panic(ErrNotVector)
 	}
 
 	if v1.vecLen() != v2.vecLen() {
-		panic("vector dimensions must match for a dot product")
+		panic(ErrShape)
 	}
 
 	var sum T
 	for i := range v1.vecLen() {
 		sum += v1.vecAt(i+1) * v2.vecAt(i+1)
+	}
+
+	return sum
+}
+
+func dotF64[T number.Num](v1, v2 *Mat[T]) float64 {
+	var sum float64
+	for i := range v1.vecLen() {
+		sum += float64(v1.vecAt(i+1)) * float64(v2.vecAt(i+1))
 	}
 
 	return sum
@@ -87,20 +95,20 @@ func CrossProduct[T number.Num](v1, v2 *Mat[T]) *Mat[T] {
 
 func CosineSimilarity[T number.Num](v1, v2 *Mat[T]) float64 {
 	if !v1.IsVector() || !v2.IsVector() {
-		panic("inputs must be vector-shaped matrices for cosine similarity")
+		panic(ErrNotVector)
 	}
 	if v1.vecLen() != v2.vecLen() {
-		panic("vector dimensions must match to calculate cosine similarity")
+		panic(ErrShape)
 	}
 
 	len1 := v1.Length()
 	len2 := v2.Length()
 
 	if len1 == 0 || len2 == 0 {
-		panic("cannot calculate cosine similarity for a vector of length 0")
+		panic(ErrZeroLength)
 	}
 
-	dotProduct := float64(VectorDot(v1, v2))
+	dotProduct := dotF64(v1, v2)
 
 	return dotProduct / (len1 * len2)
 }
@@ -114,7 +122,7 @@ func (m *Mat[T]) vecLen() int {
 // Index is 1-based.
 func (m *Mat[T]) vecAt(i int) T {
 	if i <= 0 || i > m.vecLen() {
-		panic(fmt.Sprintf("index %d out of bounds in vecAt", i))
+		panic(ErrIndexOutOfRange)
 	}
 
 	if m.N == 1 { // column vector: one element per row

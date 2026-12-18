@@ -20,7 +20,7 @@ func makers[T float64 | int]() []matrixMaker[T] {
 	}
 }
 
-func TestMatrixSum(t *testing.T) {
+func TestMatrixAdd(t *testing.T) {
 	a := [][]float64{{1.1, 2.2, 3.3}, {4.4, 5.5, 6.6}}
 	b := [][]float64{{0.1, -1.2, 2.3}, {-8.4, 4.5, 5.6}}
 	want := [][]float64{{1.2, 1.0, 5.6}, {-4.0, 10.0, 12.2}}
@@ -29,7 +29,7 @@ func TestMatrixSum(t *testing.T) {
 		for _, mb := range makers[float64]() {
 			t.Run(ma.name+" + "+mb.name, func(t *testing.T) {
 				var got *mat.Mat[float64]
-				expectNoPanic(t, "Sum", func() { got = mat.Sum(ma.make(t, a), mb.make(t, b)) })
+				expectNoPanic(t, "Add", func() { got = mat.Add(ma.make(t, a), mb.make(t, b)) })
 				if got != nil {
 					assertMat(t, got, want)
 				}
@@ -39,12 +39,12 @@ func TestMatrixSum(t *testing.T) {
 
 	t.Run("mismatched dimensions panic", func(t *testing.T) {
 		m1 := mustNew(t, [][]float64{{1, 2}})
-		expectPanic(t, "Sum rows", func() { mat.Sum(m1, mustNew(t, [][]float64{{1, 2}, {3, 4}})) })
-		expectPanic(t, "Sum columns", func() { mat.Sum(m1, mustNew(t, [][]float64{{1, 2, 3}})) })
+		expectPanic(t, "Add rows", func() { mat.Add(m1, mustNew(t, [][]float64{{1, 2}, {3, 4}})) })
+		expectPanic(t, "Add columns", func() { mat.Add(m1, mustNew(t, [][]float64{{1, 2, 3}})) })
 	})
 }
 
-func TestMatrixSubtract(t *testing.T) {
+func TestMatrixSub(t *testing.T) {
 	a := [][]float64{{1.1, 2.2, 3.3}, {4.4, 5.5, 6.6}}
 	b := [][]float64{{0.1, 1.2, 5.3}, {3.4, 4.5, 9.6}}
 	want := [][]float64{{1.0, 1.0, -2.0}, {1.0, 1.0, -3.0}}
@@ -53,7 +53,7 @@ func TestMatrixSubtract(t *testing.T) {
 		for _, mb := range makers[float64]() {
 			t.Run(ma.name+" - "+mb.name, func(t *testing.T) {
 				var got *mat.Mat[float64]
-				expectNoPanic(t, "Subtract", func() { got = mat.Subtract(ma.make(t, a), mb.make(t, b)) })
+				expectNoPanic(t, "Sub", func() { got = mat.Sub(ma.make(t, a), mb.make(t, b)) })
 				if got != nil {
 					assertMat(t, got, want)
 				}
@@ -63,8 +63,8 @@ func TestMatrixSubtract(t *testing.T) {
 
 	t.Run("mismatched dimensions panic", func(t *testing.T) {
 		m1 := mustNew(t, [][]float64{{1, 2}})
-		expectPanic(t, "Subtract rows", func() { mat.Subtract(m1, mustNew(t, [][]float64{{1, 2}, {3, 4}})) })
-		expectPanic(t, "Subtract columns", func() { mat.Subtract(m1, mustNew(t, [][]float64{{1, 2, 3}})) })
+		expectPanic(t, "Sub rows", func() { mat.Sub(m1, mustNew(t, [][]float64{{1, 2}, {3, 4}})) })
+		expectPanic(t, "Sub columns", func() { mat.Sub(m1, mustNew(t, [][]float64{{1, 2, 3}})) })
 	})
 }
 

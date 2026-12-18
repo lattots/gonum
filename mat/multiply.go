@@ -13,7 +13,7 @@ const (
 	minParBlockCount = 4  // Minimum number of blocks for parallel multiplication
 )
 
-func Dot[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
+func Mul[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
 	if m1.N != m2.M {
 		return nil, fmt.Errorf(
 			"matrix dimensions mismatch: %d != %d",
@@ -29,7 +29,7 @@ func Dot[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
 		Data:   resData,
 	}
 
-	err := dotParallel(m1, m2, res)
+	err := mulParallel(m1, m2, res)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +38,7 @@ func Dot[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
 }
 
 // dotSerialAccumulate computes res += m1 * m2.
-func dotSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
+func mulSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
 	for i := 0; i < res.M; i++ {
 		resRow := res.Data[i*res.Stride : i*res.Stride+res.N]
 		m1Row := m1.Data[i*m1.Stride : i*m1.Stride+m1.N]
@@ -53,40 +53,24 @@ func dotSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
 	}
 }
 
-func dotSerial[T number.Num](m1, m2, res *Mat[T]) error {
-	if m1.N != m2.M {
-		return fmt.Errorf("matrix dimensions mismatch: %d != %d", m1.N, m2.M)
-	}
-
-	if res.M != m1.M || res.N != m2.N {
-		return fmt.Errorf("result matrix has incorrect dimensions")
-	}
-
+func mulSerial[T number.Num](m1, m2, res *Mat[T]) error {
 	for i := 0; i < res.M; i++ {
 		clear(res.Data[i*res.Stride : i*res.Stride+res.N])
 	}
 
-	dotSerialAccumulate(m1, m2, res)
+	mulSerialAccumulate(m1, m2, res)
 
 	return nil
 }
 
-func dotParallel[T number.Num](m1, m2, res *Mat[T]) error {
-	if m1.N != m2.M {
-		return fmt.Errorf("matrix dimensions mismatch: %d != %d", m1.N, m2.M)
-	}
-
-	if res.M != m1.M || res.N != m2.N {
-		return fmt.Errorf("result matrix has incorrect dimensions")
-	}
-
+func mulParallel[T number.Num](m1, m2, res *Mat[T]) error {
 	// Calculate the number of blocks in each output dimension.
 	mBlocks := blockCount(res.M, blockSize)
 	nBlocks := blockCount(res.N, blockSize)
 
 	// Not enough output blocks to benefit from parallelization.
 	if mBlocks*nBlocks < minParBlockCount {
-		return dotSerial(m1, m2, res)
+		return mulSerial(m1, m2, res)
 	}
 
 	// Clear the result before accumulating partial products.
@@ -148,7 +132,7 @@ func dotParallel[T number.Num](m1, m2, res *Mat[T]) error {
 					)
 
 					// Accumulate this partial product.
-					dotSerialAccumulate(m1Block, m2Block, resBlock)
+					mulSerialAccumulate(m1Block, m2Block, resBlock)
 				}
 			}(rowStart, rowEnd, colStart, colEnd)
 		}
@@ -159,7 +143,7 @@ func dotParallel[T number.Num](m1, m2, res *Mat[T]) error {
 	return nil
 }
 
-func Mul[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
+func MulElem[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
 	if m1.M != m2.M {
 		return nil, fmt.Errorf("number of rows must be equal in both matrices when performing element wise multiplication. %d != %d", m1.M, m2.M)
 	}

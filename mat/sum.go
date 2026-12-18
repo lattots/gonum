@@ -6,8 +6,8 @@ import (
 	"github.com/lattots/gonum/number"
 )
 
-// Sum adds m2 to m1 element-wise. Panics if dimensions mismatch.
-func Sum[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
+// Add m2 to m1 and return a new result matrix. Panics if dimensions differ.
+func Add[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.M != m2.M || m1.N != m2.N {
 		panic(fmt.Sprintf("matrix math error: cannot sum matrices with different dimensions (%dx%d and %dx%d)", m1.M, m1.N, m2.M, m2.N))
 	}
@@ -29,8 +29,8 @@ func Sum[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	}
 }
 
-// Subtract subtracts m2 from m1 element-wise. Panics if dimensions mismatch.
-func Subtract[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
+// Subtract m2 from m1 and return a new result matrix. Panics if dimensions differ.
+func Sub[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.M != m2.M || m1.N != m2.N {
 		panic(fmt.Sprintf("matrix math error: cannot subtract matrices with different dimensions (%dx%d and %dx%d)", m1.M, m1.N, m2.M, m2.N))
 	}

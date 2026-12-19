@@ -10,8 +10,8 @@ func (m *Mat[T]) IsVector() bool {
 	return m.M == 1 || m.N == 1
 }
 
-// Length calculates the Euclidean norm (length) of a column or row vector
-func (m *Mat[T]) Length() float64 {
+// Norm calculates the Euclidean norm (length) of a column or row vector
+func (m *Mat[T]) Norm() float64 {
 	if !m.IsVector() {
 		panic(ErrNotVector)
 	}
@@ -36,7 +36,7 @@ func (m *Mat[T]) Length() float64 {
 
 // Normalize scales a vector matrix to a length of 1. Panics if the length is 0.
 func Normalize[T number.Float](v *Mat[T]) *Mat[T] {
-	length := v.Length()
+	length := v.Norm()
 	if length == 0 {
 		panic(ErrVecZeroLength)
 	}
@@ -101,8 +101,8 @@ func CosineSimilarity[T number.Num](v1, v2 *Mat[T]) float64 {
 		panic(ErrShape)
 	}
 
-	len1 := v1.Length()
-	len2 := v2.Length()
+	len1 := v1.Norm()
+	len2 := v2.Norm()
 
 	if len1 == 0 || len2 == 0 {
 		panic(ErrVecZeroLength)

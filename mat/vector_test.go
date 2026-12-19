@@ -27,7 +27,7 @@ func TestIsVector(t *testing.T) {
 	}
 }
 
-func TestVectorLength(t *testing.T) {
+func TestVectorNorm(t *testing.T) {
 	cases := []struct {
 		name string
 		v    func(t *testing.T) *mat.Mat[float64]
@@ -43,7 +43,7 @@ func TestVectorLength(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got float64
-			expectNoPanic(t, "Length", func() { got = tc.v(t).Length() })
+			expectNoPanic(t, "Norm", func() { got = tc.v(t).Norm() })
 			if !approxEqual(got, tc.want) {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
@@ -51,14 +51,14 @@ func TestVectorLength(t *testing.T) {
 	}
 
 	t.Run("int", func(t *testing.T) {
-		if got := mustNew(t, [][]int{{3, 4}}).Length(); got != 5 {
+		if got := mustNew(t, [][]int{{3, 4}}).Norm(); got != 5 {
 			t.Errorf("got %v, want 5", got)
 		}
 	})
 
 	t.Run("non-vector panics", func(t *testing.T) {
 		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
-		expectPanicErr(t, "Length of 2x2", mat.ErrNotVector, func() { m.Length() })
+		expectPanicErr(t, "Norm of 2x2", mat.ErrNotVector, func() { m.Norm() })
 	})
 }
 
@@ -82,7 +82,7 @@ func TestVectorNormalize(t *testing.T) {
 			}
 
 			assertMat(t, got, tc.want)
-			if l := got.Length(); !approxEqual(l, 1) {
+			if l := got.Norm(); !approxEqual(l, 1) {
 				t.Errorf("normalized length = %v, want 1", l)
 			}
 		})

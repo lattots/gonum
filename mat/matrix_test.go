@@ -72,9 +72,9 @@ func TestZerosOnesRandomDimensions(t *testing.T) {
 
 	for _, d := range invalid {
 		name := fmt.Sprintf("(%d, %d)", d.m, d.n)
-		expectPanicErr(t, "Zeros"+name, mat.ErrShape, func() { mat.Zeros[int](d.m, d.n) })
-		expectPanicErr(t, "Ones"+name, mat.ErrShape, func() { mat.Ones[int](d.m, d.n) })
-		expectPanicErr(t, "Random"+name, mat.ErrShape, func() { mat.Random(d.m, d.n, -1.0, 1, nil) })
+		expectPanicErr(t, "Zeros"+name, mat.ErrZeroLength, func() { mat.Zeros[int](d.m, d.n) })
+		expectPanicErr(t, "Ones"+name, mat.ErrZeroLength, func() { mat.Ones[int](d.m, d.n) })
+		expectPanicErr(t, "Random"+name, mat.ErrZeroLength, func() { mat.Random(d.m, d.n, -1.0, 1, nil) })
 	}
 }
 

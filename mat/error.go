@@ -9,5 +9,6 @@ var (
 	ErrIndexOutOfRange = errors.New("mat: index out of range")
 	ErrZeroLength      = errors.New("mat: zero length in matrix dimension")
 
-	ErrNotVector = errors.New("mat: input matrix is not vector")
+	ErrNotVector     = errors.New("mat: input matrix is not vector")
+	ErrVecZeroLength = errors.New("mat: vector length is zero")
 )

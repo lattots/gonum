@@ -1,7 +1,6 @@
 package mat
 
 import (
-	"fmt"
 	"runtime"
 	"sync"
 
@@ -13,12 +12,9 @@ const (
 	minParBlockCount = 4  // Minimum number of blocks for parallel multiplication
 )
 
-func Mul[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
+func Mul[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.N != m2.M {
-		return nil, fmt.Errorf(
-			"matrix dimensions mismatch: %d != %d",
-			m1.N, m2.M,
-		)
+		panic(ErrShape)
 	}
 
 	resData := make([]T, m1.M*m2.N)
@@ -29,12 +25,8 @@ func Mul[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
 		Data:   resData,
 	}
 
-	err := mulParallel(m1, m2, res)
-	if err != nil {
-		return nil, err
-	}
-
-	return res, nil
+	mulParallel(m1, m2, res)
+	return res
 }
 
 // dotSerialAccumulate computes res += m1 * m2.
@@ -53,24 +45,23 @@ func mulSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
 	}
 }
 
-func mulSerial[T number.Num](m1, m2, res *Mat[T]) error {
+func mulSerial[T number.Num](m1, m2, res *Mat[T]) {
 	for i := 0; i < res.M; i++ {
 		clear(res.Data[i*res.Stride : i*res.Stride+res.N])
 	}
 
 	mulSerialAccumulate(m1, m2, res)
-
-	return nil
 }
 
-func mulParallel[T number.Num](m1, m2, res *Mat[T]) error {
+func mulParallel[T number.Num](m1, m2, res *Mat[T]) {
 	// Calculate the number of blocks in each output dimension.
 	mBlocks := blockCount(res.M, blockSize)
 	nBlocks := blockCount(res.N, blockSize)
 
 	// Not enough output blocks to benefit from parallelization.
 	if mBlocks*nBlocks < minParBlockCount {
-		return mulSerial(m1, m2, res)
+		mulSerial(m1, m2, res)
+		return
 	}
 
 	// Clear the result before accumulating partial products.
@@ -139,16 +130,11 @@ func mulParallel[T number.Num](m1, m2, res *Mat[T]) error {
 	}
 
 	wg.Wait()
-
-	return nil
 }
 
-func MulElem[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
-	if m1.M != m2.M {
-		return nil, fmt.Errorf("number of rows must be equal in both matrices when performing element wise multiplication. %d != %d", m1.M, m2.M)
-	}
-	if m1.N != m2.N {
-		return nil, fmt.Errorf("number of columns must be equal in both matrices when performing element wise multiplication. %d != %d", m1.N, m2.N)
+func MulElem[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
+	if m1.M != m2.M || m1.N != m2.N {
+		panic(ErrShape)
 	}
 
 	data := make([]T, m1.M*m1.N)
@@ -165,7 +151,7 @@ func MulElem[T number.Num](m1, m2 *Mat[T]) (*Mat[T], error) {
 		N:      m1.N,
 		Stride: m1.N,
 		Data:   data,
-	}, nil
+	}
 }
 
 // blockCount calculates the number of blocks in each dimension with n number of elements.

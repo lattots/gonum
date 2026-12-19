@@ -58,7 +58,7 @@ func TestVectorLength(t *testing.T) {
 
 	t.Run("non-vector panics", func(t *testing.T) {
 		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
-		expectPanic(t, "Length of 2x2", func() { m.Length() })
+		expectPanicErr(t, "Length of 2x2", mat.ErrNotVector, func() { m.Length() })
 	})
 }
 
@@ -90,12 +90,12 @@ func TestVectorNormalize(t *testing.T) {
 
 	t.Run("zero vector panics", func(t *testing.T) {
 		v := mustNew(t, [][]float64{{0, 0}})
-		expectPanic(t, "Normalize zero vector", func() { mat.Normalize(v) })
+		expectPanicErr(t, "Normalize zero vector", mat.ErrVecZeroLength, func() { mat.Normalize(v) })
 	})
 
 	t.Run("non-vector panics", func(t *testing.T) {
 		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
-		expectPanic(t, "Normalize 2x2", func() { mat.Normalize(m) })
+		expectPanicErr(t, "Normalize 2x2", mat.ErrNotVector, func() { mat.Normalize(m) })
 	})
 }
 
@@ -156,14 +156,14 @@ func TestDot(t *testing.T) {
 	t.Run("mismatched lengths panic", func(t *testing.T) {
 		v1 := mustNew(t, [][]float64{{1}, {2}, {3}})
 		v2 := mustNew(t, [][]float64{{4}, {5}, {6}, {7}})
-		expectPanic(t, "Dot mismatch", func() { mat.Dot(v1, v2) })
+		expectPanicErr(t, "Dot mismatch", mat.ErrShape, func() { mat.Dot(v1, v2) })
 	})
 
 	t.Run("non-vector panics", func(t *testing.T) {
 		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
 		v := mustNew(t, [][]float64{{1, 2, 3, 4}})
-		expectPanic(t, "Dot 2x2", func() { mat.Dot(m, v) })
-		expectPanic(t, "Dot 2x2 second", func() { mat.Dot(v, m) })
+		expectPanicErr(t, "Dot 2x2", mat.ErrNotVector, func() { mat.Dot(m, v) })
+		expectPanicErr(t, "Dot 2x2 second", mat.ErrNotVector, func() { mat.Dot(v, m) })
 	})
 }
 
@@ -325,22 +325,22 @@ func TestCosineSimilarity(t *testing.T) {
 	t.Run("mismatched lengths panic", func(t *testing.T) {
 		v3 := mustNew(t, [][]float64{{1}, {2}, {3}})
 		v4 := mustNew(t, [][]float64{{-1}, {0}, {2}, {4}})
-		expectPanic(t, "CosineSimilarity mismatch", func() { mat.CosineSimilarity(v3, v4) })
+		expectPanicErr(t, "CosineSimilarity mismatch", mat.ErrShape, func() { mat.CosineSimilarity(v3, v4) })
 
 		// A 2-element column view whose Data slice happens to have 3 elements.
 		v2View := viewOf(t, [][]float64{{1}, {2}})
-		expectPanic(t, "CosineSimilarity 3 vs 2-element view", func() { mat.CosineSimilarity(v3, v2View) })
+		expectPanicErr(t, "CosineSimilarity 3 vs 2-element view", mat.ErrShape, func() { mat.CosineSimilarity(v3, v2View) })
 	})
 
 	t.Run("zero vector panics", func(t *testing.T) {
 		v := mustNew(t, [][]float64{{1, 2}})
 		zero := mustNew(t, [][]float64{{0, 0}})
-		expectPanic(t, "CosineSimilarity zero", func() { mat.CosineSimilarity(v, zero) })
+		expectPanicErr(t, "CosineSimilarity zero", mat.ErrVecZeroLength, func() { mat.CosineSimilarity(v, zero) })
 	})
 
 	t.Run("non-vector panics", func(t *testing.T) {
 		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
 		v := mustNew(t, [][]float64{{1, 2, 3, 4}})
-		expectPanic(t, "CosineSimilarity 2x2", func() { mat.CosineSimilarity(m, v) })
+		expectPanicErr(t, "CosineSimilarity 2x2", mat.ErrNotVector, func() { mat.CosineSimilarity(m, v) })
 	})
 }

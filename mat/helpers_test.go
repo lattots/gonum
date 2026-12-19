@@ -1,6 +1,7 @@
 package mat_test
 
 import (
+	"errors"
 	"math"
 	"testing"
 
@@ -138,6 +139,27 @@ func expectPanic(t *testing.T, name string, f func()) {
 	defer func() {
 		if r := recover(); r == nil {
 			t.Errorf("%s: expected a panic, but none occurred", name)
+		}
+	}()
+
+	f()
+}
+
+// expectPanicErr fails the test unless f panics with an error that matches
+// want according to errors.Is.
+func expectPanicErr(t *testing.T, name string, want error, f func()) {
+	t.Helper()
+
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Errorf("%s: expected a panic with %v, but none occurred", name, want)
+			return
+		}
+
+		err, ok := r.(error)
+		if !ok || !errors.Is(err, want) {
+			t.Errorf("%s: panicked with %v (%T), want %v", name, r, r, want)
 		}
 	}()
 

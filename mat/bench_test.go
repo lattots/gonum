@@ -29,24 +29,13 @@ var dotBenchShapes = []dotBenchShape{
 func BenchmarkMul(b *testing.B) {
 	for _, shape := range dotBenchShapes {
 		b.Run(shape.name, func(b *testing.B) {
-			a, err := Random(shape.m, shape.k, -4.0, 4.0, nil)
-			if err != nil {
-				b.Fatal(err)
-			}
-
-			c, err := Random(shape.k, shape.n, -4.0, 4.0, nil)
-			if err != nil {
-				b.Fatal(err)
-			}
+			a := Random(shape.m, shape.k, -4.0, 4.0, nil)
+			c := Random(shape.k, shape.n, -4.0, 4.0, nil)
 
 			b.ReportAllocs()
 
 			for b.Loop() {
-				result, err := Mul(a, c)
-				if err != nil {
-					b.Fatal(err)
-				}
-
+				result := Mul(a, c)
 				dotBenchSink = result.Data[0]
 			}
 		})

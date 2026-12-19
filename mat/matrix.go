@@ -17,11 +17,11 @@ type Mat[T number.Num] struct {
 
 func New[T number.Num](data [][]T) (*Mat[T], error) {
 	if len(data) == 0 || len(data[0]) == 0 {
-		return nil, fmt.Errorf("can't initialize a matrix with no data")
+		return nil, ErrZeroLength
 	}
 
 	if !isComplete(data) {
-		return nil, fmt.Errorf("data must have equal number of elements in each row")
+		return nil, ErrShape
 	}
 
 	flat := flatten(data)
@@ -36,9 +36,9 @@ func New[T number.Num](data [][]T) (*Mat[T], error) {
 	return &m, nil
 }
 
-func Zeros[T number.Num](m, n int) (*Mat[T], error) {
+func Zeros[T number.Num](m, n int) *Mat[T] {
 	if m <= 0 || n <= 0 {
-		return nil, fmt.Errorf("dimensions of matrices must be above zero")
+		panic(ErrZeroLength)
 	}
 
 	data := make([]T, m*n)
@@ -48,12 +48,12 @@ func Zeros[T number.Num](m, n int) (*Mat[T], error) {
 		N:      n,
 		Stride: n,
 		Data:   data,
-	}, nil
+	}
 }
 
-func Ones[T number.Num](m, n int) (*Mat[T], error) {
+func Ones[T number.Num](m, n int) *Mat[T] {
 	if m <= 0 || n <= 0 {
-		return nil, fmt.Errorf("dimensions of matrices must be above zero")
+		panic(ErrZeroLength)
 	}
 
 	data := make([]T, m*n)
@@ -66,17 +66,17 @@ func Ones[T number.Num](m, n int) (*Mat[T], error) {
 		N:      n,
 		Stride: n,
 		Data:   data,
-	}, nil
+	}
 }
 
 // Random creates a matrix with random values from range lo-hi.
 // Pass nil for r to use a random seed.
-func Random[T number.Num](m, n int, lo, hi T, r *rand.Rand) (*Mat[T], error) {
+func Random[T number.Num](m, n int, lo, hi T, r *rand.Rand) *Mat[T] {
 	if m <= 0 || n <= 0 {
-		return nil, fmt.Errorf("dimensions of matrices must be above zero")
+		panic(ErrZeroLength)
 	}
 	if lo >= hi {
-		return nil, fmt.Errorf("lo must be less than hi")
+		panic("mat: lo must be less than hi")
 	}
 
 	// Initialize random generator when no generator is provided.
@@ -105,7 +105,7 @@ func Random[T number.Num](m, n int, lo, hi T, r *rand.Rand) (*Mat[T], error) {
 		N:      n,
 		Stride: n,
 		Data:   data,
-	}, nil
+	}
 }
 
 func (m *Mat[T]) index(i, j int) int {

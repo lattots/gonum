@@ -38,7 +38,7 @@ func (m *Mat[T]) Length() float64 {
 func Normalize[T number.Float](v *Mat[T]) *Mat[T] {
 	length := v.Length()
 	if length == 0 {
-		panic(ErrZeroLength)
+		panic(ErrVecZeroLength)
 	}
 
 	return Map(v, func(val T) T {
@@ -105,7 +105,7 @@ func CosineSimilarity[T number.Num](v1, v2 *Mat[T]) float64 {
 	len2 := v2.Length()
 
 	if len1 == 0 || len2 == 0 {
-		panic(ErrZeroLength)
+		panic(ErrVecZeroLength)
 	}
 
 	dotProduct := dotF64(v1, v2)

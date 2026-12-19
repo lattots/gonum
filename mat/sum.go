@@ -1,15 +1,13 @@
 package mat
 
 import (
-	"fmt"
-
 	"github.com/lattots/gonum/number"
 )
 
 // Add m2 to m1 and return a new result matrix. Panics if dimensions differ.
 func Add[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.M != m2.M || m1.N != m2.N {
-		panic(fmt.Sprintf("matrix math error: cannot sum matrices with different dimensions (%dx%d and %dx%d)", m1.M, m1.N, m2.M, m2.N))
+		panic(ErrShape)
 	}
 
 	data := make([]T, m1.M*m1.N)
@@ -32,7 +30,7 @@ func Add[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 // Subtract m2 from m1 and return a new result matrix. Panics if dimensions differ.
 func Sub[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.M != m2.M || m1.N != m2.N {
-		panic(fmt.Sprintf("matrix math error: cannot subtract matrices with different dimensions (%dx%d and %dx%d)", m1.M, m1.N, m2.M, m2.N))
+		panic(ErrShape)
 	}
 
 	data := make([]T, m1.M*m1.N)
@@ -55,7 +53,7 @@ func Sub[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 // SumRows collapses all rows into a single 1xN row vector.
 func SumRows[T number.Num](m *Mat[T]) *Mat[T] {
 	if m.M <= 0 {
-		panic("matrix math error: matrix must have at least one row to sum")
+		panic("mat: matrix must have at least one row to sum")
 	}
 
 	data := make([]T, m.N)
@@ -76,7 +74,7 @@ func SumRows[T number.Num](m *Mat[T]) *Mat[T] {
 // SumColumns collapses all columns into a single Mx1 column vector.
 func SumColumns[T number.Num](m *Mat[T]) *Mat[T] {
 	if m.N <= 0 {
-		panic("matrix math error: matrix must have at least one column to sum")
+		panic("mat: matrix must have at least one column to sum")
 	}
 
 	data := make([]T, m.M)
@@ -98,7 +96,7 @@ func SumColumns[T number.Num](m *Mat[T]) *Mat[T] {
 // Panics if the vector is not 1xN or if column counts mismatch.
 func AddRowVector[T number.Num](m, row *Mat[T]) *Mat[T] {
 	if row.M != 1 || row.N != m.N {
-		panic(fmt.Sprintf("matrix math error: invalid dimensions for row broadcasting (%dx%d and %dx%d)", m.M, m.N, row.M, row.N))
+		panic(ErrShape)
 	}
 
 	data := make([]T, m.M*m.N)
@@ -122,7 +120,7 @@ func AddRowVector[T number.Num](m, row *Mat[T]) *Mat[T] {
 // Panics if the vector is not Mx1 or if row counts mismatch.
 func AddColVector[T number.Num](m, col *Mat[T]) *Mat[T] {
 	if col.N != 1 || col.M != m.M {
-		panic(fmt.Sprintf("matrix math error: invalid dimensions for column broadcasting (%dx%d and %dx%d)", m.M, m.N, col.M, col.N))
+		panic(ErrShape)
 	}
 
 	data := make([]T, m.M*m.N)

@@ -65,10 +65,7 @@ func TestMul(t *testing.T) {
 			aData := makeDotTestData(tt.m, tt.k, 0)
 			bData := makeDotTestData(tt.k, tt.n, 1)
 
-			got, err := mat.Mul(mustNew(t, aData), mustNew(t, bData))
-			if err != nil {
-				t.Fatalf("Dot returned an unexpected error: %v", err)
-			}
+			got := mat.Mul(mustNew(t, aData), mustNew(t, bData))
 
 			assertMat(t, got, referenceMul(aData, bData))
 		})
@@ -83,11 +80,7 @@ func TestMulViews(t *testing.T) {
 			want := referenceMul(aData, bData)
 
 			var got *mat.Mat[float64]
-			var err error
-			expectNoPanic(t, "Mul", func() { got, err = mat.Mul(viewOf(t, aData), viewOf(t, bData)) })
-			if err != nil {
-				t.Fatalf("Dot returned an unexpected error: %v", err)
-			}
+			expectNoPanic(t, "Mul", func() { got = mat.Mul(viewOf(t, aData), viewOf(t, bData)) })
 			if got != nil {
 				assertMat(t, got, want)
 			}
@@ -99,10 +92,7 @@ func TestMulInt(t *testing.T) {
 	a := [][]int{{1, -2, 3}, {4, 5, -6}}
 	b := [][]int{{7, 8}, {-9, 10}, {11, 0}}
 
-	got, err := mat.Mul(mustNew(t, a), mustNew(t, b))
-	if err != nil {
-		t.Fatalf("Dot returned an unexpected error: %v", err)
-	}
+	got := mat.Mul(mustNew(t, a), mustNew(t, b))
 
 	assertMat(t, got, referenceMul(a, b))
 }
@@ -112,9 +102,7 @@ func TestMulDoesNotModifyInputs(t *testing.T) {
 	bData := makeDotTestData(70, 70, 1)
 	a, b := mustNew(t, aData), mustNew(t, bData)
 
-	if _, err := mat.Mul(a, b); err != nil {
-		t.Fatalf("Dot returned an unexpected error: %v", err)
-	}
+	mat.Mul(a, b)
 
 	assertMat(t, a, aData)
 	assertMat(t, b, bData)
@@ -124,13 +112,10 @@ func TestMulDoesNotModifyInputs(t *testing.T) {
 // zero in the left matrix must not hide an Inf or NaN in the right matrix.
 func TestMulIEEESpecialValues(t *testing.T) {
 	t.Run("zero times infinity", func(t *testing.T) {
-		got, err := mat.Mul(
+		got := mat.Mul(
 			mustNew(t, [][]float64{{0}}),
 			mustNew(t, [][]float64{{math.Inf(1)}}),
 		)
-		if err != nil {
-			t.Fatalf("Dot returned an unexpected error: %v", err)
-		}
 
 		if v := got.At(1, 1); !math.IsNaN(v) {
 			t.Errorf("0 * +Inf: got %v, want NaN", v)
@@ -138,13 +123,10 @@ func TestMulIEEESpecialValues(t *testing.T) {
 	})
 
 	t.Run("zero times NaN", func(t *testing.T) {
-		got, err := mat.Mul(
+		got := mat.Mul(
 			mustNew(t, [][]float64{{1, 0}}),
 			mustNew(t, [][]float64{{2}, {math.NaN()}}),
 		)
-		if err != nil {
-			t.Fatalf("Dot returned an unexpected error: %v", err)
-		}
 
 		if v := got.At(1, 1); !math.IsNaN(v) {
 			t.Errorf("1*2 + 0*NaN: got %v, want NaN", v)
@@ -157,21 +139,12 @@ func TestMulIEEESpecialValues(t *testing.T) {
 		// every element of result column 1 is a sum containing 0 * Inf.
 		const size = 130
 
-		a, err := mat.Zeros[float64](size, size)
-		if err != nil {
-			t.Fatalf("Zeros returned an error: %v", err)
-		}
+		a := mat.Zeros[float64](size, size)
 
-		b, err := mat.Ones[float64](size, size)
-		if err != nil {
-			t.Fatalf("Ones returned an error: %v", err)
-		}
+		b := mat.Ones[float64](size, size)
 		b.Set(1, 1, math.Inf(1))
 
-		got, err := mat.Mul(a, b)
-		if err != nil {
-			t.Fatalf("Dot returned an unexpected error: %v", err)
-		}
+		got := mat.Mul(a, b)
 
 		for i := 1; i <= size; i++ {
 			if v := got.At(i, 1); !math.IsNaN(v) {
@@ -188,13 +161,7 @@ func TestMulDimensionMismatch(t *testing.T) {
 	a := mustNew(t, makeDotTestData(2, 3, 0))
 	b := mustNew(t, makeDotTestData(2, 3, 1))
 
-	got, err := mat.Mul(a, b)
-	if err == nil {
-		t.Error("expected an error for mismatched dimensions (2x3 . 2x3)")
-	}
-	if got != nil {
-		t.Error("expected a nil result on error")
-	}
+	expectPanicErr(t, "Mul 2x3 * 2x3", mat.ErrShape, func() { mat.Mul(a, b) })
 }
 
 func TestMatrixMulElem(t *testing.T) {
@@ -225,11 +192,7 @@ func TestMatrixMulElem(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got *mat.Mat[int]
-			var err error
-			expectNoPanic(t, "MulElem", func() { got, err = mat.MulElem(tc.m1(t), tc.m2(t)) })
-			if err != nil {
-				t.Fatalf("Mul returned an unexpected error: %v", err)
-			}
+			expectNoPanic(t, "MulElem", func() { got = mat.MulElem(tc.m1(t), tc.m2(t)) })
 			if got != nil {
 				assertMat(t, got, want)
 			}
@@ -237,28 +200,23 @@ func TestMatrixMulElem(t *testing.T) {
 	}
 
 	t.Run("float64", func(t *testing.T) {
-		got, err := mat.MulElem(
+		got := mat.MulElem(
 			mustNew(t, [][]float64{{1.5, -2}, {0, 4}}),
 			mustNew(t, [][]float64{{2, 3}, {7, -0.25}}),
 		)
-		if err != nil {
-			t.Fatalf("Mul returned an unexpected error: %v", err)
-		}
 
 		assertMat(t, got, [][]float64{{3, -6}, {0, -1}})
 	})
 
 	t.Run("mismatched rows", func(t *testing.T) {
-		_, err := mat.MulElem(mustNew(t, [][]int{{1, 2}}), mustNew(t, [][]int{{1, 2}, {3, 4}}))
-		if err == nil {
-			t.Error("expected an error for mismatched row counts")
-		}
+		expectPanicErr(t, "MulElem mismatched rows", mat.ErrShape, func() {
+			mat.MulElem(mustNew(t, [][]int{{1, 2}}), mustNew(t, [][]int{{1, 2}, {3, 4}}))
+		})
 	})
 
 	t.Run("mismatched columns", func(t *testing.T) {
-		_, err := mat.MulElem(mustNew(t, [][]int{{1, 2}}), mustNew(t, [][]int{{1, 2, 3}}))
-		if err == nil {
-			t.Error("expected an error for mismatched column counts")
-		}
+		expectPanicErr(t, "MulElem mismatched columns", mat.ErrShape, func() {
+			mat.MulElem(mustNew(t, [][]int{{1, 2}}), mustNew(t, [][]int{{1, 2, 3}}))
+		})
 	})
 }

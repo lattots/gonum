@@ -13,16 +13,16 @@ const (
 )
 
 func Mul[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
-	if m1.N != m2.M {
+	if m1.n != m2.m {
 		panic(ErrShape)
 	}
 
-	resData := make([]T, m1.M*m2.N)
+	resdata := make([]T, m1.m*m2.n)
 	res := &Mat[T]{
-		M:      m1.M,
-		N:      m2.N,
-		Stride: m2.N,
-		Data:   resData,
+		m:      m1.m,
+		n:      m2.n,
+		stride: m2.n,
+		data:   resdata,
 	}
 
 	mulParallel(m1, m2, res)
@@ -31,12 +31,12 @@ func Mul[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 
 // dotSerialAccumulate computes res += m1 * m2.
 func mulSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
-	for i := 0; i < res.M; i++ {
-		resRow := res.Data[i*res.Stride : i*res.Stride+res.N]
-		m1Row := m1.Data[i*m1.Stride : i*m1.Stride+m1.N]
+	for i := 0; i < res.m; i++ {
+		resRow := res.data[i*res.stride : i*res.stride+res.n]
+		m1Row := m1.data[i*m1.stride : i*m1.stride+m1.n]
 
 		for m1i, m1v := range m1Row {
-			m2Row := m2.Data[m1i*m2.Stride : m1i*m2.Stride+m2.N]
+			m2Row := m2.data[m1i*m2.stride : m1i*m2.stride+m2.n]
 
 			for m2i, m2v := range m2Row {
 				resRow[m2i] += m1v * m2v
@@ -46,8 +46,8 @@ func mulSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
 }
 
 func mulSerial[T number.Num](m1, m2, res *Mat[T]) {
-	for i := 0; i < res.M; i++ {
-		clear(res.Data[i*res.Stride : i*res.Stride+res.N])
+	for i := 0; i < res.m; i++ {
+		clear(res.data[i*res.stride : i*res.stride+res.n])
 	}
 
 	mulSerialAccumulate(m1, m2, res)
@@ -55,8 +55,8 @@ func mulSerial[T number.Num](m1, m2, res *Mat[T]) {
 
 func mulParallel[T number.Num](m1, m2, res *Mat[T]) {
 	// Calculate the number of blocks in each output dimension.
-	mBlocks := blockCount(res.M, blockSize)
-	nBlocks := blockCount(res.N, blockSize)
+	mBlocks := blockCount(res.m, blockSize)
+	nBlocks := blockCount(res.n, blockSize)
 
 	// Not enough output blocks to benefit from parallelization.
 	if mBlocks*nBlocks < minParBlockCount {
@@ -65,12 +65,12 @@ func mulParallel[T number.Num](m1, m2, res *Mat[T]) {
 	}
 
 	// Clear the result before accumulating partial products.
-	for i := 0; i < res.M; i++ {
-		clear(res.Data[i*res.Stride : i*res.Stride+res.N])
+	for i := 0; i < res.m; i++ {
+		clear(res.data[i*res.stride : i*res.stride+res.n])
 	}
 
 	// Calculate the number of blocks in the shared K dimension.
-	kBlocks := blockCount(m1.N, blockSize)
+	kBlocks := blockCount(m1.n, blockSize)
 
 	// Limit the number of concurrently executing goroutines.
 	workers := make(chan struct{}, runtime.GOMAXPROCS(0))
@@ -80,12 +80,12 @@ func mulParallel[T number.Num](m1, m2, res *Mat[T]) {
 	// Iterate over output row blocks.
 	for bi := range mBlocks {
 		rowStart := bi*blockSize + 1
-		rowEnd := min(rowStart+blockSize-1, res.M)
+		rowEnd := min(rowStart+blockSize-1, res.m)
 
 		// Iterate over output column blocks.
 		for bj := range nBlocks {
 			colStart := bj*blockSize + 1
-			colEnd := min(colStart+blockSize-1, res.N)
+			colEnd := min(colStart+blockSize-1, res.n)
 
 			// Acquire a worker slot before starting a goroutine.
 			workers <- struct{}{}
@@ -109,7 +109,7 @@ func mulParallel[T number.Num](m1, m2, res *Mat[T]) {
 				// Iterate over the K dimension sequentially.
 				for bk := range kBlocks {
 					kStart := bk*blockSize + 1
-					kEnd := min(kStart+blockSize-1, m1.N)
+					kEnd := min(kStart+blockSize-1, m1.n)
 
 					// Extract the corresponding input blocks.
 					m1Block := m1.Slice(
@@ -133,24 +133,27 @@ func mulParallel[T number.Num](m1, m2, res *Mat[T]) {
 }
 
 func MulElem[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
-	if m1.M != m2.M || m1.N != m2.N {
+	if m1.m != m2.m || m1.n != m2.n {
 		panic(ErrShape)
 	}
 
-	data := make([]T, m1.M*m1.N)
-	for r := range m1.M {
-		for c := range m1.N {
-			v1 := m1.Data[r*m1.Stride+c]
-			v2 := m2.Data[r*m2.Stride+c]
-			data[r*m1.N+c] = v1 * v2
+	data := make([]T, m1.m*m1.n)
+	for r := range m1.m {
+		m1RowStart := r * m1.stride
+		m2RowStart := r * m2.stride
+		resRowStart := r * m1.n
+		for c := range m1.n {
+			v1 := m1.data[m1RowStart+c]
+			v2 := m2.data[m2RowStart+c]
+			data[resRowStart+c] = v1 * v2
 		}
 	}
 
 	return &Mat[T]{
-		M:      m1.M,
-		N:      m1.N,
-		Stride: m1.N,
-		Data:   data,
+		m:      m1.m,
+		n:      m1.n,
+		stride: m1.n,
+		data:   data,
 	}
 }
 

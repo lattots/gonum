@@ -36,7 +36,7 @@ func BenchmarkMul(b *testing.B) {
 
 			for b.Loop() {
 				result := Mul(a, c)
-				dotBenchSink = result.Data[0]
+				dotBenchSink = result.data[0]
 			}
 		})
 	}

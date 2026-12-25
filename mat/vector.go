@@ -7,7 +7,7 @@ import (
 )
 
 func (m *Mat[T]) IsVector() bool {
-	return m.M == 1 || m.N == 1
+	return m.m == 1 || m.n == 1
 }
 
 // Norm calculates the Euclidean norm (length) of a column or row vector
@@ -16,22 +16,22 @@ func (m *Mat[T]) Norm() float64 {
 		panic(ErrNotVector)
 	}
 
-	isCol := m.N == 1
+	isCol := m.n == 1
 
-	numElements := m.M + m.N - 1 // Number of elements is the larger of the one
+	numElements := m.m + m.n - 1 // Number of elements is the larger of the one
 
-	var sum float64
+	var norm float64
 	for i := range numElements {
 		var v float64
 		if isCol {
-			v = float64(m.Data[i*m.Stride])
+			v = float64(m.data[i*m.stride])
 		} else {
-			v = float64(m.Data[i])
+			v = float64(m.data[i])
 		}
-		sum += v * v
+		norm = math.Hypot(norm, v)
 	}
 
-	return math.Sqrt(sum)
+	return norm
 }
 
 // Normalize scales a vector matrix to a length of 1. Panics if the length is 0.
@@ -82,10 +82,10 @@ func CrossProduct[T number.Num](v1, v2 *Mat[T]) *Mat[T] {
 	b0, b1, b2 := v2.vecAt(1), v2.vecAt(2), v2.vecAt(3)
 
 	return &Mat[T]{
-		M:      v1.M,
-		N:      v1.N,
-		Stride: v1.N,
-		Data: []T{
+		m:      v1.m,
+		n:      v1.n,
+		stride: v1.n,
+		data: []T{
 			a1*b2 - a2*b1,
 			a2*b0 - a0*b2,
 			a0*b1 - a1*b0,
@@ -115,18 +115,18 @@ func CosineSimilarity[T number.Num](v1, v2 *Mat[T]) float64 {
 
 // vecLen returns the number of elements in a row or column vector.
 func (m *Mat[T]) vecLen() int {
-	return m.M + m.N - 1
+	return m.m + m.n - 1
 }
 
-// vecAt returns element i of a row or column vector, respecting Stride.
+// vecAt returns element i of a row or column vector, respecting stride.
 // Index is 1-based.
 func (m *Mat[T]) vecAt(i int) T {
 	if i <= 0 || i > m.vecLen() {
 		panic(ErrIndexOutOfRange)
 	}
 
-	if m.N == 1 { // column vector: one element per row
-		return m.Data[(i-1)*m.Stride]
+	if m.n == 1 { // column vector: one element per row
+		return m.data[(i-1)*m.stride]
 	}
-	return m.Data[i-1] // row vector: elements are contiguous
+	return m.data[i-1] // row vector: elements are contiguous
 }

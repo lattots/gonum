@@ -188,13 +188,7 @@ func TestVectorCrossProduct(t *testing.T) {
 		a := mustNew(t, [][]float64{{2}, {-1}, {5}})
 		b := mustNew(t, [][]float64{{0.5}, {3}, {-2}})
 
-		ab := rowsOf(mat.CrossProduct(a, b))
-		ba := rowsOf(mat.CrossProduct(b, a))
-		for i := range ab {
-			if !approxEqual(ab[i][0], -ba[i][0]) {
-				t.Errorf("a x b != -(b x a) at row %d: %v vs %v", i+1, ab[i][0], ba[i][0])
-			}
-		}
+		assertMatEqual(t, mat.CrossProduct(a, b), mat.Scale(mat.CrossProduct(b, a), -1))
 	})
 
 	t.Run("column views", func(t *testing.T) {
@@ -327,7 +321,7 @@ func TestCosineSimilarity(t *testing.T) {
 		v4 := mustNew(t, [][]float64{{-1}, {0}, {2}, {4}})
 		expectPanicErr(t, "CosineSimilarity mismatch", mat.ErrShape, func() { mat.CosineSimilarity(v3, v4) })
 
-		// A 2-element column view whose Data slice happens to have 3 elements.
+		// A 2-element column view whose raw data happens to have 3 elements.
 		v2View := viewOf(t, [][]float64{{1}, {2}})
 		expectPanicErr(t, "CosineSimilarity 3 vs 2-element view", mat.ErrShape, func() { mat.CosineSimilarity(v3, v2View) })
 	})

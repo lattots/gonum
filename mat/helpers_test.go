@@ -27,9 +27,9 @@ func mustNew[T number.Num](t *testing.T, data [][]T) *mat.Mat[T] {
 }
 
 // viewOf returns a Slice view whose logical contents equal data. The view is
-// embedded in a larger parent padded with sentinel values, so its Stride is
-// larger than N and its Data slice contains elements that are not part of
-// the view.
+// embedded in a larger parent padded with sentinel values, so its stride is
+// larger than its column count and its RawData slice contains elements that
+// are not part of the view.
 func viewOf[T number.Num](t *testing.T, data [][]T) *mat.Mat[T] {
 	t.Helper()
 
@@ -52,15 +52,21 @@ func viewOf[T number.Num](t *testing.T, data [][]T) *mat.Mat[T] {
 	parent := mustNew(t, parentData)
 	view := parent.Slice(2, rows+1, 2, cols+1)
 
-	if view.Stride == view.N && rows > 1 {
-		t.Fatalf("viewOf: expected a strided view, got Stride=%d N=%d", view.Stride, view.N)
+	_, n := view.Dims()
+	_, stride := view.RawData()
+	if stride == n && rows > 1 {
+		t.Fatalf("viewOf: expected a strided view, got stride=%d n=%d", stride, n)
 	}
 
 	return view
 }
 
-// approxEqual compares two numbers with a small absolute and relative
-// tolerance. Integers compare exactly.
+// tolerance is the tolerance used to compare floating point results. It is
+// absolute for values below 1 and relative above, as in mat.EqualApprox.
+const tolerance = 1e-9
+
+// approxEqual compares two scalars with the same tolerance that assertMat
+// uses for matrices. Integers compare exactly.
 func approxEqual[T number.Num](a, b T) bool {
 	if a == b {
 		return true
@@ -69,61 +75,67 @@ func approxEqual[T number.Num](a, b T) bool {
 	fa, fb := float64(a), float64(b)
 	scale := math.Max(1, math.Max(math.Abs(fa), math.Abs(fb)))
 
-	return math.Abs(fa-fb) <= 1e-9*scale
+	return math.Abs(fa-fb) <= tolerance*scale
 }
 
-// safeAt reads an element and reports whether At panicked.
-func safeAt[T number.Num](m *mat.Mat[T], i, j int) (val T, ok bool) {
-	defer func() {
-		if r := recover(); r != nil {
-			ok = false
-		}
-	}()
-
-	return m.At(i, j), true
-}
-
-// assertMat checks the dimensions and every element of got using At, so
-// the check respects Stride and works for views.
+// assertMat checks that got has the dimensions and elements of want.
+// Float elements are compared with mat.EqualApprox, others with mat.Equal.
 func assertMat[T number.Num](t *testing.T, got *mat.Mat[T], want [][]T) {
+	t.Helper()
+
+	assertMatEqual(t, got, mustNew(t, want))
+}
+
+// assertMatEqual checks that got is a well-formed matrix equal to want.
+// Float elements are compared with mat.EqualApprox, others with mat.Equal.
+func assertMatEqual[T number.Num](t *testing.T, got, want *mat.Mat[T]) {
 	t.Helper()
 
 	if got == nil {
 		t.Fatal("got nil matrix")
 	}
 
-	if got.M != len(want) || got.N != len(want[0]) {
-		t.Fatalf("wrong dimensions: got %dx%d, want %dx%d", got.M, got.N, len(want), len(want[0]))
+	m, n := got.Dims()
+	wm, wn := want.Dims()
+	if m != wm || n != wn {
+		t.Fatalf("wrong dimensions: got %dx%d, want %dx%d", m, n, wm, wn)
 	}
 
-	if got.Stride < got.N {
-		t.Fatalf("invalid stride: Stride=%d < N=%d", got.Stride, got.N)
+	// Check the layout before comparing, so a malformed matrix fails with a
+	// clear message instead of an index panic inside mat.Equal.
+	data, stride := got.RawData()
+	if stride < n {
+		t.Fatalf("invalid stride: stride=%d < n=%d", stride, n)
+	}
+	if minLen := (m-1)*stride + n; len(data) < minLen {
+		t.Fatalf("data too short for dimensions: len(data)=%d, need at least %d (m=%d n=%d stride=%d)",
+			len(data), minLen, m, n, stride)
 	}
 
-	if minLen := (got.M-1)*got.Stride + got.N; len(got.Data) < minLen {
-		t.Fatalf("data too short for dimensions: len(Data)=%d, need at least %d (M=%d N=%d Stride=%d)",
-			len(got.Data), minLen, got.M, got.N, got.Stride)
+	if !matEqual(got, want) {
+		t.Errorf("matrices differ:\ngot  %v\nwant %v", rowsOf(got), rowsOf(want))
 	}
+}
 
-	for i := range want {
-		for j := range want[i] {
-			v, ok := safeAt(got, i+1, j+1)
-			if !ok {
-				t.Fatalf("At(%d, %d) panicked", i+1, j+1)
-			}
-
-			if !approxEqual(v, want[i][j]) {
-				t.Errorf("wrong value at (%d, %d): got %v, want %v", i+1, j+1, v, want[i][j])
-			}
-		}
+// matEqual compares float matrices with mat.EqualApprox and all other
+// matrices with mat.Equal.
+func matEqual[T number.Num](a, b *mat.Mat[T]) bool {
+	switch fa := any(a).(type) {
+	case *mat.Mat[float64]:
+		return mat.EqualApprox(fa, any(b).(*mat.Mat[float64]), tolerance)
+	case *mat.Mat[float32]:
+		return mat.EqualApprox(fa, any(b).(*mat.Mat[float32]), tolerance)
+	default:
+		return mat.Equal(a, b)
 	}
 }
 
 // rowsOf reads a matrix back into a 2D slice using At.
 func rowsOf[T number.Num](m *mat.Mat[T]) [][]T {
-	out := make([][]T, m.M)
+	rows, cols := m.Dims()
+	out := make([][]T, rows)
 	for i := range out {
-		out[i] = make([]T, m.N)
+		out[i] = make([]T, cols)
 		for j := range out[i] {
 			out[i][j] = m.At(i+1, j+1)
 		}

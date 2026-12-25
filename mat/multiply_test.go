@@ -146,14 +146,13 @@ func TestMulIEEESpecialValues(t *testing.T) {
 
 		got := mat.Mul(a, b)
 
+		// NaN never compares equal, so column 1 is checked element by element.
 		for i := 1; i <= size; i++ {
 			if v := got.At(i, 1); !math.IsNaN(v) {
 				t.Fatalf("result (%d, 1): got %v, want NaN", i, v)
 			}
-			if v := got.At(i, 2); v != 0 {
-				t.Fatalf("result (%d, 2): got %v, want 0", i, v)
-			}
 		}
+		assertMatEqual(t, got.Slice(1, size, 2, size), mat.Zeros[float64](size, size-1))
 	})
 }
 

@@ -6,136 +6,136 @@ import (
 
 // Add m2 to m1 and return a new result matrix. Panics if dimensions differ.
 func Add[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
-	if m1.M != m2.M || m1.N != m2.N {
+	if m1.m != m2.m || m1.n != m2.n {
 		panic(ErrShape)
 	}
 
-	data := make([]T, m1.M*m1.N)
-	for r := range m1.M {
-		for c := range m1.N {
-			v1 := m1.Data[r*m1.Stride+c]
-			v2 := m2.Data[r*m2.Stride+c]
-			data[r*m1.N+c] = v1 + v2
+	data := make([]T, m1.m*m1.n)
+	for r := range m1.m {
+		for c := range m1.n {
+			v1 := m1.data[r*m1.stride+c]
+			v2 := m2.data[r*m2.stride+c]
+			data[r*m1.n+c] = v1 + v2
 		}
 	}
 
 	return &Mat[T]{
-		M:      m1.M,
-		N:      m1.N,
-		Stride: m1.N,
-		Data:   data,
+		m:      m1.m,
+		n:      m1.n,
+		stride: m1.n,
+		data:   data,
 	}
 }
 
 // Subtract m2 from m1 and return a new result matrix. Panics if dimensions differ.
 func Sub[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
-	if m1.M != m2.M || m1.N != m2.N {
+	if m1.m != m2.m || m1.n != m2.n {
 		panic(ErrShape)
 	}
 
-	data := make([]T, m1.M*m1.N)
-	for r := range m1.M {
-		for c := range m1.N {
-			v1 := m1.Data[r*m1.Stride+c]
-			v2 := m2.Data[r*m2.Stride+c]
-			data[r*m1.N+c] = v1 - v2
+	data := make([]T, m1.m*m1.n)
+	for r := range m1.m {
+		for c := range m1.n {
+			v1 := m1.data[r*m1.stride+c]
+			v2 := m2.data[r*m2.stride+c]
+			data[r*m1.n+c] = v1 - v2
 		}
 	}
 
 	return &Mat[T]{
-		M:      m1.M,
-		N:      m1.N,
-		Stride: m1.N,
-		Data:   data,
+		m:      m1.m,
+		n:      m1.n,
+		stride: m1.n,
+		data:   data,
 	}
 }
 
-// SumRows collapses all rows into a single 1xN row vector.
+// SumRows collapses all rows into a single 1.n row vector.
 func SumRows[T number.Num](m *Mat[T]) *Mat[T] {
-	if m.M <= 0 {
+	if m.m <= 0 {
 		panic("mat: matrix must have at least one row to sum")
 	}
 
-	data := make([]T, m.N)
-	for r := 0; r < m.M; r++ {
-		for c := 0; c < m.N; c++ {
-			data[c] += m.Data[r*m.Stride+c]
+	data := make([]T, m.n)
+	for r := 0; r < m.m; r++ {
+		for c := 0; c < m.n; c++ {
+			data[c] += m.data[r*m.stride+c]
 		}
 	}
 
 	return &Mat[T]{
-		M:      1,
-		N:      m.N,
-		Stride: m.N,
-		Data:   data,
+		m:      1,
+		n:      m.n,
+		stride: m.n,
+		data:   data,
 	}
 }
 
 // SumColumns collapses all columns into a single Mx1 column vector.
 func SumColumns[T number.Num](m *Mat[T]) *Mat[T] {
-	if m.N <= 0 {
+	if m.n <= 0 {
 		panic("mat: matrix must have at least one column to sum")
 	}
 
-	data := make([]T, m.M)
-	for r := 0; r < m.M; r++ {
-		for c := 0; c < m.N; c++ {
-			data[r] += m.Data[r*m.Stride+c]
+	data := make([]T, m.m)
+	for r := 0; r < m.m; r++ {
+		for c := 0; c < m.n; c++ {
+			data[r] += m.data[r*m.stride+c]
 		}
 	}
 
 	return &Mat[T]{
-		M:      m.M,
-		N:      1,
-		Stride: 1,
-		Data:   data,
+		m:      m.m,
+		n:      1,
+		stride: 1,
+		data:   data,
 	}
 }
 
-// AddRowVector adds a 1xN row vector to every row of an MxN matrix.
-// Panics if the vector is not 1xN or if column counts mismatch.
+// AddRowVector adds a 1.n row vector to every row of an M.n matrix.
+// Panics if the vector is not 1.n or if column counts mismatch.
 func AddRowVector[T number.Num](m, row *Mat[T]) *Mat[T] {
-	if row.M != 1 || row.N != m.N {
+	if row.m != 1 || row.n != m.n {
 		panic(ErrShape)
 	}
 
-	data := make([]T, m.M*m.N)
-	for r := range m.M {
-		for c := range m.N {
-			v1 := m.Data[r*m.Stride+c]
-			v2 := row.Data[c]
-			data[r*m.N+c] = v1 + v2
+	data := make([]T, m.m*m.n)
+	for r := range m.m {
+		for c := range m.n {
+			v1 := m.data[r*m.stride+c]
+			v2 := row.data[c]
+			data[r*m.n+c] = v1 + v2
 		}
 	}
 
 	return &Mat[T]{
-		M:      m.M,
-		N:      m.N,
-		Stride: m.N,
-		Data:   data,
+		m:      m.m,
+		n:      m.n,
+		stride: m.n,
+		data:   data,
 	}
 }
 
-// AddColVector adds an Mx1 column vector to every column of an MxN matrix.
+// AddColVector adds an Mx1 column vector to every column of an M.n matrix.
 // Panics if the vector is not Mx1 or if row counts mismatch.
 func AddColVector[T number.Num](m, col *Mat[T]) *Mat[T] {
-	if col.N != 1 || col.M != m.M {
+	if col.n != 1 || col.m != m.m {
 		panic(ErrShape)
 	}
 
-	data := make([]T, m.M*m.N)
-	for r := range m.M {
-		for c := range m.N {
-			v1 := m.Data[r*m.Stride+c]
-			v2 := col.Data[r*col.Stride]
-			data[r*m.N+c] = v1 + v2
+	data := make([]T, m.m*m.n)
+	for r := range m.m {
+		for c := range m.n {
+			v1 := m.data[r*m.stride+c]
+			v2 := col.data[r*col.stride]
+			data[r*m.n+c] = v1 + v2
 		}
 	}
 
 	return &Mat[T]{
-		M:      m.M,
-		N:      m.N,
-		Stride: m.N,
-		Data:   data,
+		m:      m.m,
+		n:      m.n,
+		stride: m.n,
+		data:   data,
 	}
 }

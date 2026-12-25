@@ -3,159 +3,90 @@ package mat
 import (
 	"fmt"
 	"math"
-	"math/rand/v2"
 	"strings"
 
 	"github.com/lattots/gonum/number"
 )
 
 type Mat[T number.Num] struct {
-	M, N   int
-	Stride int
-	Data   []T
-}
-
-func New[T number.Num](data [][]T) (*Mat[T], error) {
-	if len(data) == 0 || len(data[0]) == 0 {
-		return nil, ErrZeroLength
-	}
-
-	if !isComplete(data) {
-		return nil, ErrShape
-	}
-
-	flat := flatten(data)
-
-	m := Mat[T]{
-		M:      len(data),
-		N:      len(data[0]),
-		Stride: len(data[0]),
-		Data:   flat,
-	}
-
-	return &m, nil
-}
-
-func Zeros[T number.Num](m, n int) *Mat[T] {
-	if m <= 0 || n <= 0 {
-		panic(ErrZeroLength)
-	}
-
-	data := make([]T, m*n)
-
-	return &Mat[T]{
-		M:      m,
-		N:      n,
-		Stride: n,
-		Data:   data,
-	}
-}
-
-func Ones[T number.Num](m, n int) *Mat[T] {
-	if m <= 0 || n <= 0 {
-		panic(ErrZeroLength)
-	}
-
-	data := make([]T, m*n)
-	for i := range data {
-		data[i] = 1
-	}
-
-	return &Mat[T]{
-		M:      m,
-		N:      n,
-		Stride: n,
-		Data:   data,
-	}
-}
-
-// Random creates a matrix with random values from range lo-hi.
-// Pass nil for r to use a random seed.
-func Random[T number.Num](m, n int, lo, hi T, r *rand.Rand) *Mat[T] {
-	if m <= 0 || n <= 0 {
-		panic(ErrZeroLength)
-	}
-	if lo >= hi {
-		panic("mat: lo must be less than hi")
-	}
-
-	// Initialize random generator when no generator is provided.
-	if r == nil {
-		r = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-	}
-
-	data := make([]T, m*n)
-	switch any(lo).(type) {
-	case float32, float64:
-		flo, span := float64(lo), float64(hi)-float64(lo)
-		for i := range data {
-			data[i] = T(flo + span*r.Float64())
-		}
-	default:
-		// uint64 arithmetic wraps correctly, so even int8(-128)..127 or the full
-		// int64 range work without overflow.
-		span := uint64(hi) - uint64(lo)
-		for i := range data {
-			data[i] = lo + T(r.Uint64N(span))
-		}
-	}
-
-	return &Mat[T]{
-		M:      m,
-		N:      n,
-		Stride: n,
-		Data:   data,
-	}
-}
-
-func (m *Mat[T]) index(i, j int) int {
-	if i < 1 || i > m.M {
-		panic("matrix: row index out of bounds")
-	}
-	if j < 1 || j > m.N {
-		panic("matrix: column index out of bounds")
-	}
-	return (i-1)*m.Stride + (j - 1)
+	m, n   int
+	stride int
+	data   []T
 }
 
 func (m *Mat[T]) At(i, j int) T {
-	return m.Data[m.index(i, j)]
+	return m.data[m.index(i, j)]
 }
 
 func (m *Mat[T]) Set(i, j int, val T) {
-	m.Data[m.index(i, j)] = val
+	m.data[m.index(i, j)] = val
+}
+
+func (m *Mat[T]) index(i, j int) int {
+	if i < 1 || i > m.m {
+		panic(ErrIndexOutOfRange)
+	}
+	if j < 1 || j > m.n {
+		panic(ErrIndexOutOfRange)
+	}
+	return (i-1)*m.stride + (j - 1)
+}
+
+func (m *Mat[T]) Dims() (rows int, cols int) {
+	return m.m, m.n
+}
+
+// Row returns row i of m as a slice with one element per column.
+// Index i is 1-based. Row panics if i is out of range.
+//
+// The returned slice shares its elements with m, so writing to it changes m
+// and Set changes it. Its capacity equals its length, so append copies the row
+// instead of overwriting other elements of m.
+func (m *Mat[T]) Row(i int) []T {
+	if i < 1 || i > m.m {
+		panic(ErrIndexOutOfRange)
+	}
+
+	// Convert i to 0-based.
+	i--
+
+	return m.data[i*m.stride : i*m.stride+m.n : i*m.stride+m.n]
+}
+
+func (m *Mat[T]) RawData() (data []T, stride int) {
+	return m.data, m.stride
 }
 
 // Transpose a matrix. Allocates a new matrix.
 func T[T number.Num](m *Mat[T]) *Mat[T] {
-	newData := make([]T, m.M*m.N)
+	newdata := make([]T, m.m*m.n)
 
 	// Map old indices to transposed indices in the new matrix
-	for r := range m.M {
-		for c := range m.N {
-			oldIdx := r*m.Stride + c
-			newIdx := c*m.M + r
-			newData[newIdx] = m.Data[oldIdx]
+	for r := range m.m {
+		for c := range m.n {
+			oldIdx := r*m.stride + c
+			newIdx := c*m.m + r
+			newdata[newIdx] = m.data[oldIdx]
 		}
 	}
 
 	return &Mat[T]{
-		M:      m.N,
-		N:      m.M,
-		Stride: m.M,
-		Data:   newData,
+		m:      m.n,
+		n:      m.m,
+		stride: m.m,
+		data:   newdata,
 	}
 }
 
 func (m *Mat[T]) String() string {
 	var sb strings.Builder
 
-	fmt.Fprintf(&sb, "%d x %d\n", m.M, m.N)
+	fmt.Fprintf(&sb, "%d x %d\n", m.m, m.n)
 
 	writeRow := func(r int) {
-		row := m.Data[r*m.Stride : r*m.Stride+m.N]
+		row := m.data[r*m.stride : r*m.stride+m.n]
 
-		if m.N <= 3 {
+		if m.n <= 3 {
 			for c, v := range row {
 				if c > 0 {
 					sb.WriteByte(' ')
@@ -167,24 +98,35 @@ func (m *Mat[T]) String() string {
 			sb.WriteByte(' ')
 			sb.WriteString(formatElement(row[1]))
 			sb.WriteString(" ... ")
-			sb.WriteString(formatElement(row[m.N-1]))
+			sb.WriteString(formatElement(row[m.n-1]))
 		}
 
 		sb.WriteByte('\n')
 	}
 
-	if m.M <= 3 {
-		for r := range m.M {
+	if m.m <= 3 {
+		for r := range m.m {
 			writeRow(r)
 		}
 	} else {
 		writeRow(0)
 		writeRow(1)
 		sb.WriteString("...\n")
-		writeRow(m.M - 1)
+		writeRow(m.m - 1)
 	}
 
 	return sb.String()
+}
+
+func formatElement[T number.Num](val T) string {
+	switch v := any(val).(type) {
+	case float32:
+		return fmt.Sprintf("%.2f", v)
+	case float64:
+		return fmt.Sprintf("%.2f", v)
+	default:
+		return fmt.Sprintf("%v", v)
+	}
 }
 
 // Slice creates a view of a submatrix without copying the underlying data.
@@ -194,78 +136,96 @@ func (m *Mat[T]) Slice(
 	colStart, colEnd int,
 ) *Mat[T] {
 	if rowStart < 1 || colStart < 1 {
-		panic("coordinates in mat.Slice are 1-based")
+		panic("mat: coordinates in mat.Slice are 1-based")
 	}
-	if rowEnd > m.M || colEnd > m.N {
-		panic("can't slice matrix past its limits")
+	if rowEnd > m.m || colEnd > m.n {
+		panic("mat: can't slice matrix past its limits")
 	}
 	if rowStart > rowEnd || colStart > colEnd {
-		panic("start index must be less than or equal to end index")
+		panic("mat: start index must be less than or equal to end index")
 	}
 
-	start := (rowStart-1)*m.Stride + (colStart - 1)
-	end := (rowEnd-1)*m.Stride + colEnd
+	start := (rowStart-1)*m.stride + (colStart - 1)
+	end := (rowEnd-1)*m.stride + colEnd
 
 	return &Mat[T]{
-		M:      rowEnd - rowStart + 1,
-		N:      colEnd - colStart + 1,
-		Stride: m.Stride,
-		Data:   m.Data[start:end:end],
+		m:      rowEnd - rowStart + 1,
+		n:      colEnd - colStart + 1,
+		stride: m.stride,
+		data:   m.data[start:end:end],
+	}
+}
+
+// Clone returns a copy of m with its own data and stride equal to its column
+// count. It is safe to use on views.
+func (m *Mat[T]) Clone() *Mat[T] {
+	data := make([]T, m.m*m.n)
+	for r := range m.m {
+		rowData := m.data[r*m.stride : r*m.stride+m.n]
+		for c := range m.n {
+			data[r*m.n+c] = rowData[c]
+		}
+	}
+	return &Mat[T]{
+		m:      m.m,
+		n:      m.n,
+		stride: m.n,
+		data:   data,
 	}
 }
 
 func Scale[T number.Num](m *Mat[T], scalar T) *Mat[T] {
-	data := make([]T, m.M*m.N)
-	for r := range m.M {
-		for c := range m.N {
-			data[r*m.N+c] = m.Data[r*m.Stride+c] * scalar
+	data := make([]T, m.m*m.n)
+	for r := range m.m {
+		for c := range m.n {
+			data[r*m.n+c] = m.data[r*m.stride+c] * scalar
 		}
 	}
 
 	return &Mat[T]{
-		M:      m.M,
-		N:      m.N,
-		Stride: m.N,
-		Data:   data,
+		m:      m.m,
+		n:      m.n,
+		stride: m.n,
+		data:   data,
 	}
 }
 
 func AddScalar[T number.Num](m *Mat[T], scalar T) *Mat[T] {
-	data := make([]T, m.M*m.N)
-	for r := range m.M {
-		for c := range m.N {
-			data[r*m.N+c] = m.Data[r*m.Stride+c] + scalar
+	data := make([]T, m.m*m.n)
+	for r := range m.m {
+		for c := range m.n {
+			data[r*m.n+c] = m.data[r*m.stride+c] + scalar
 		}
 	}
 
 	return &Mat[T]{
-		M:      m.M,
-		N:      m.N,
-		Stride: m.N,
-		Data:   data,
+		m:      m.m,
+		n:      m.n,
+		stride: m.n,
+		data:   data,
 	}
 }
 
 func Map[T number.Num](m *Mat[T], fn func(T) T) *Mat[T] {
-	data := make([]T, m.M*m.N)
-	for r := range m.M {
-		for c := range m.N {
-			data[r*m.N+c] = fn(m.Data[r*m.Stride+c])
+	data := make([]T, m.m*m.n)
+	for r := range m.m {
+		for c := range m.n {
+			data[r*m.n+c] = fn(m.data[r*m.stride+c])
 		}
 	}
 
 	return &Mat[T]{
-		M:      m.M,
-		N:      m.N,
-		Stride: m.N,
-		Data:   data,
+		m:      m.m,
+		n:      m.n,
+		stride: m.n,
+		data:   data,
 	}
 }
 
 // Min returns the smallest value in the matrix. NaN propagates.
 func Min[T number.Num](m *Mat[T]) T {
-	if len(m.Data) == 0 {
-		panic("cannot find minimum of an empty matrix")
+	if len(m.data) == 0 {
+		panic(ErrZeroLength)
 	}
 
 	curMin := m.At(1, 1)
@@ -273,9 +233,10 @@ func Min[T number.Num](m *Mat[T]) T {
 		return T(math.NaN())
 	}
 
-	for r := range m.M {
-		for c := range m.N {
-			v := m.Data[r*m.Stride+c]
+	for r := range m.m {
+		rowStart := r * m.stride
+		for c := range m.n {
+			v := m.data[rowStart+c]
 			if math.IsNaN(float64(v)) {
 				return T(math.NaN())
 			}
@@ -290,8 +251,8 @@ func Min[T number.Num](m *Mat[T]) T {
 
 // Max returns the greatest value in the matrix. NaN propagates.
 func Max[T number.Num](m *Mat[T]) T {
-	if len(m.Data) == 0 {
-		panic("cannot find maximum of an empty matrix")
+	if len(m.data) == 0 {
+		panic(ErrZeroLength)
 	}
 
 	curMax := m.At(1, 1)
@@ -299,9 +260,10 @@ func Max[T number.Num](m *Mat[T]) T {
 		return T(math.NaN())
 	}
 
-	for r := range m.M {
-		for c := range m.N {
-			v := m.Data[r*m.Stride+c]
+	for r := range m.m {
+		rowStart := r * m.stride
+		for c := range m.n {
+			v := m.data[rowStart+c]
 			if math.IsNaN(float64(v)) {
 				return T(math.NaN())
 			}
@@ -317,77 +279,98 @@ func Max[T number.Num](m *Mat[T]) T {
 // SliceRows creates a view of the rows in a submatrix without copying the underlying data.
 // Coordinates are 1-based and inclusive.
 func SliceRows[T number.Num](m *Mat[T], start, end int) *Mat[T] {
-	return m.Slice(start, end, 1, m.N)
+	return m.Slice(start, end, 1, m.n)
 }
 
 // GetRows creates a new matrix from the rows at specified indices in the source matrix.
 // Indices are 1-based.
 func GetRows[T number.Num](m *Mat[T], indices []int) *Mat[T] {
 	if len(indices) == 0 {
-		panic("indices slice cannot be empty")
+		panic("mat: indices slice cannot be empty")
 	}
 
 	numRows := len(indices)
-	numCols := m.N
+	numCols := m.n
 	data := make([]T, numRows*numCols)
 
 	for i, rowIdx := range indices {
-		if rowIdx <= 0 || rowIdx > m.M {
-			panic(fmt.Sprintf("row index %d out of bounds [1, %d]", rowIdx, m.M))
+		if rowIdx <= 0 || rowIdx > m.m {
+			panic(fmt.Sprintf("mat: row index %d out of bounds [1, %d]", rowIdx, m.m))
 		}
 
-		srcStart := (rowIdx - 1) * m.Stride
+		srcStart := (rowIdx - 1) * m.stride
 		srcEnd := srcStart + numCols
 
 		dstStart := i * numCols
 		dstEnd := dstStart + numCols
 
-		copy(data[dstStart:dstEnd], m.Data[srcStart:srcEnd])
+		copy(data[dstStart:dstEnd], m.data[srcStart:srcEnd])
 	}
 
 	return &Mat[T]{
-		M:      numRows,
-		N:      numCols,
-		Stride: numCols,
-		Data:   data,
+		m:      numRows,
+		n:      numCols,
+		stride: numCols,
+		data:   data,
 	}
 }
 
-// isComplete checks if all rows in the matrix have the same number of elements
-func isComplete[T number.Num](data [][]T) bool {
-	n := len(data[0])
-	for i := range data {
-		if len(data[i]) != n {
-			return false
+// Equal checks if two matrices are equal. Returns false for matrices with inconsistent shapes.
+func Equal[T number.Num](m1, m2 *Mat[T]) bool {
+	if m1.m != m2.m || m1.n != m2.n {
+		return false
+	}
+
+	for r := range m1.m {
+		m1RowStart := r * m1.stride
+		m2RowStart := r * m2.stride
+		for c := range m1.n {
+			if m1.data[m1RowStart+c] != m2.data[m2RowStart+c] {
+				return false
+			}
 		}
 	}
+
 	return true
 }
 
-func flatten[T number.Num](data [][]T) []T {
-	totalElements := 0
-	for i := range len(data) {
-		totalElements += len(data[i])
+// EqualApprox checks if two matrices are equal to within tolerance.
+// Returns false for matrices with inconsistent shapes.
+// Returns false if any value is negative or positive infity (math.IsInf).
+func EqualApprox[T number.Float](m1, m2 *Mat[T], tol T) bool {
+	if m1.m != m2.m || m1.n != m2.n {
+		return false
 	}
 
-	flat := make([]T, totalElements)
+	tolF := float64(tol)
 
-	position := 0
-	for i := range len(data) {
-		copy(flat[position:], data[i])
-		position += len(data[i])
+	for r := range m1.m {
+		m1RowStart := r * m1.stride
+		m2RowStart := r * m2.stride
+		for c := range m1.n {
+			v1 := m1.data[m1RowStart+c]
+			v2 := m2.data[m2RowStart+c]
+			if !approxEqual(v1, v2, tolF) {
+				return false
+			}
+		}
 	}
 
-	return flat
+	return true
 }
 
-func formatElement[T number.Num](val T) string {
-	switch v := any(val).(type) {
-	case float32:
-		return fmt.Sprintf("%.2f", v)
-	case float64:
-		return fmt.Sprintf("%.2f", v)
-	default:
-		return fmt.Sprintf("%v", v)
+func approxEqual[T number.Float](a, b T, tol float64) bool {
+	if a == b {
+		return true
 	}
+
+	fa, fb := float64(a), float64(b)
+
+	if math.IsInf(fa, 0) || math.IsInf(fb, 0) {
+		return false
+	}
+
+	scale := math.Max(1, math.Max(math.Abs(fa), math.Abs(fb)))
+
+	return math.Abs(fa-fb) <= tol*scale
 }

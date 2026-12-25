@@ -1,10 +1,7 @@
-.PHONY: test test-v bench
+.PHONY: test bench
 
 test:
-	@go test ./...
-
-test-v:
-	@go test -v ./...
+	go test -race ./...
 
 bench:
-	@go test ./mat -bench='BenchmarkDot' -benchmem --benchtime=10s
+	go test ./mat -bench='BenchmarkMul' -benchmem --benchtime=10s

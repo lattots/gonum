@@ -17,12 +17,12 @@ func Mul[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 		panic(ErrShape)
 	}
 
-	resdata := make([]T, m1.m*m2.n)
+	data := make([]T, m1.m*m2.n)
 	res := &Mat[T]{
 		m:      m1.m,
 		n:      m2.n,
 		stride: m2.n,
-		data:   resdata,
+		data:   data,
 	}
 
 	mulParallel(m1, m2, res)

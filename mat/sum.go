@@ -40,7 +40,7 @@ func subRows[T number.Num](dst, row1, row2 []T) {
 	}
 }
 
-// SumRows collapses all rows into a single 1.n row vector.
+// SumRows collapses all rows into a single 1xN row vector.
 func SumRows[T number.Num](m *Mat[T]) *Mat[T] {
 	if m.m <= 0 {
 		panic("mat: matrix must have at least one row to sum")
@@ -84,8 +84,8 @@ func SumColumns[T number.Num](m *Mat[T]) *Mat[T] {
 	}
 }
 
-// AddRowVector adds a 1.n row vector to every row of an M.n matrix.
-// Panics if the vector is not 1.n or if column counts mismatch.
+// AddRowVector adds a 1xN row vector to every row of an MxN matrix.
+// Panics if the vector is not 1xN or if column counts mismatch.
 func AddRowVector[T number.Num](m, row *Mat[T]) *Mat[T] {
 	if row.m != 1 || row.n != m.n {
 		panic(ErrShape)
@@ -109,7 +109,7 @@ func AddRowVector[T number.Num](m, row *Mat[T]) *Mat[T] {
 	}
 }
 
-// AddColVector adds an Mx1 column vector to every column of an M.n matrix.
+// AddColVector adds an Mx1 column vector to every column of an MxN matrix.
 // Panics if the vector is not Mx1 or if row counts mismatch.
 func AddColVector[T number.Num](m, col *Mat[T]) *Mat[T] {
 	if col.n != 1 || col.m != m.m {

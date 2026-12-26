@@ -32,7 +32,7 @@ func (m *Mat[T]) index(i, j int) int {
 	return (i-1)*m.stride + (j - 1)
 }
 
-func (m *Mat[T]) Dims() (rows int, cols int) {
+func (m *Mat[T]) Dims() (rows, cols int) {
 	return m.m, m.n
 }
 
@@ -59,14 +59,14 @@ func (m *Mat[T]) RawData() (data []T, stride int) {
 
 // Transpose a matrix. Allocates a new matrix.
 func Transpose[T number.Num](m *Mat[T]) *Mat[T] {
-	newdata := make([]T, m.m*m.n)
+	data := make([]T, m.m*m.n)
 
 	// Map old indices to transposed indices in the new matrix
 	for r := range m.m {
 		for c := range m.n {
 			oldIdx := r*m.stride + c
 			newIdx := c*m.m + r
-			newdata[newIdx] = m.data[oldIdx]
+			data[newIdx] = m.data[oldIdx]
 		}
 	}
 
@@ -74,7 +74,7 @@ func Transpose[T number.Num](m *Mat[T]) *Mat[T] {
 		m:      m.n,
 		n:      m.m,
 		stride: m.m,
-		data:   newdata,
+		data:   data,
 	}
 }
 

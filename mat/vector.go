@@ -18,7 +18,7 @@ func Norm[T number.Num](m *Mat[T]) float64 {
 
 	isCol := m.n == 1
 
-	numElements := m.m + m.n - 1 // Number of elements is the larger of the one
+	numElements := m.m + m.n - 1 // Number of elements is the larger of the two
 
 	var norm float64
 	for i := range numElements {

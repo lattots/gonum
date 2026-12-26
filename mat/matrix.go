@@ -58,7 +58,7 @@ func (m *Mat[T]) RawData() (data []T, stride int) {
 }
 
 // Transpose a matrix. Allocates a new matrix.
-func T[T number.Num](m *Mat[T]) *Mat[T] {
+func Transpose[T number.Num](m *Mat[T]) *Mat[T] {
 	newdata := make([]T, m.m*m.n)
 
 	// Map old indices to transposed indices in the new matrix
@@ -158,13 +158,12 @@ func (m *Mat[T]) Slice(
 
 // Clone returns a copy of m with its own data and stride equal to its column
 // count. It is safe to use on views.
-func (m *Mat[T]) Clone() *Mat[T] {
+func Clone[T number.Num](m *Mat[T]) *Mat[T] {
 	data := make([]T, m.m*m.n)
 	for r := range m.m {
 		rowData := m.data[r*m.stride : r*m.stride+m.n]
-		for c := range m.n {
-			data[r*m.n+c] = rowData[c]
-		}
+		dst := data[r*m.n : r*m.n+m.n]
+		copy(dst, rowData)
 	}
 	return &Mat[T]{
 		m:      m.m,
@@ -175,42 +174,35 @@ func (m *Mat[T]) Clone() *Mat[T] {
 }
 
 func Scale[T number.Num](m *Mat[T], scalar T) *Mat[T] {
-	data := make([]T, m.m*m.n)
-	for r := range m.m {
-		for c := range m.n {
-			data[r*m.n+c] = m.data[r*m.stride+c] * scalar
+	res := newLike(m)
+	mapInto(res, m, func(dst, src []T) {
+		dst = dst[:len(src)]
+		for c := range src {
+			dst[c] = src[c] * scalar
 		}
-	}
-
-	return &Mat[T]{
-		m:      m.m,
-		n:      m.n,
-		stride: m.n,
-		data:   data,
-	}
+	})
+	return res
 }
 
 func AddScalar[T number.Num](m *Mat[T], scalar T) *Mat[T] {
-	data := make([]T, m.m*m.n)
-	for r := range m.m {
-		for c := range m.n {
-			data[r*m.n+c] = m.data[r*m.stride+c] + scalar
+	res := newLike(m)
+	mapInto(res, m, func(dst, src []T) {
+		dst = dst[:len(src)]
+		for c := range src {
+			dst[c] = src[c] + scalar
 		}
-	}
-
-	return &Mat[T]{
-		m:      m.m,
-		n:      m.n,
-		stride: m.n,
-		data:   data,
-	}
+	})
+	return res
 }
 
 func Map[T number.Num](m *Mat[T], fn func(T) T) *Mat[T] {
 	data := make([]T, m.m*m.n)
 	for r := range m.m {
-		for c := range m.n {
-			data[r*m.n+c] = fn(m.data[r*m.stride+c])
+		rowData := m.data[r*m.stride : r*m.stride+m.n]
+		dst := data[r*m.n : r*m.n+m.n]
+		dst = dst[:len(rowData)]
+		for c := range rowData {
+			dst[c] = fn(rowData[c])
 		}
 	}
 
@@ -234,9 +226,9 @@ func Min[T number.Num](m *Mat[T]) T {
 	}
 
 	for r := range m.m {
-		rowStart := r * m.stride
-		for c := range m.n {
-			v := m.data[rowStart+c]
+		rowData := m.data[r*m.stride : r*m.stride+m.n]
+		for c := range rowData {
+			v := rowData[c]
 			if math.IsNaN(float64(v)) {
 				return T(math.NaN())
 			}
@@ -261,9 +253,9 @@ func Max[T number.Num](m *Mat[T]) T {
 	}
 
 	for r := range m.m {
-		rowStart := r * m.stride
-		for c := range m.n {
-			v := m.data[rowStart+c]
+		rowData := m.data[r*m.stride : r*m.stride+m.n]
+		for c := range rowData {
+			v := rowData[c]
 			if math.IsNaN(float64(v)) {
 				return T(math.NaN())
 			}
@@ -278,7 +270,7 @@ func Max[T number.Num](m *Mat[T]) T {
 
 // SliceRows creates a view of the rows in a submatrix without copying the underlying data.
 // Coordinates are 1-based and inclusive.
-func SliceRows[T number.Num](m *Mat[T], start, end int) *Mat[T] {
+func (m *Mat[T]) SliceRows(start, end int) *Mat[T] {
 	return m.Slice(start, end, 1, m.n)
 }
 
@@ -322,10 +314,10 @@ func Equal[T number.Num](m1, m2 *Mat[T]) bool {
 	}
 
 	for r := range m1.m {
-		m1RowStart := r * m1.stride
-		m2RowStart := r * m2.stride
+		m1RowData := m1.data[r*m1.stride : r*m1.stride+m1.n]
+		m2RowData := m2.data[r*m2.stride : r*m2.stride+m2.n]
 		for c := range m1.n {
-			if m1.data[m1RowStart+c] != m2.data[m2RowStart+c] {
+			if m1RowData[c] != m2RowData[c] {
 				return false
 			}
 		}
@@ -345,11 +337,11 @@ func EqualApprox[T number.Float](m1, m2 *Mat[T], tol T) bool {
 	tolF := float64(tol)
 
 	for r := range m1.m {
-		m1RowStart := r * m1.stride
-		m2RowStart := r * m2.stride
+		m1RowData := m1.data[r*m1.stride : r*m1.stride+m1.n]
+		m2RowData := m2.data[r*m2.stride : r*m2.stride+m2.n]
 		for c := range m1.n {
-			v1 := m1.data[m1RowStart+c]
-			v2 := m2.data[m2RowStart+c]
+			v1 := m1RowData[c]
+			v2 := m2RowData[c]
 			if !approxEqual(v1, v2, tolF) {
 				return false
 			}
@@ -373,4 +365,14 @@ func approxEqual[T number.Float](a, b T, tol float64) bool {
 	scale := math.Max(1, math.Max(math.Abs(fa), math.Abs(fb)))
 
 	return math.Abs(fa-fb) <= tol*scale
+}
+
+// newLike creates a new zeroed matrix with the same shape as m.
+func newLike[T number.Num](m *Mat[T]) *Mat[T] {
+	return &Mat[T]{
+		m:      m.m,
+		n:      m.n,
+		stride: m.n,
+		data:   make([]T, m.m*m.n),
+	}
 }

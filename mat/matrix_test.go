@@ -184,7 +184,7 @@ func TestIdentity(t *testing.T) {
 
 	t.Run("is its own transpose", func(t *testing.T) {
 		if id := identityOf[float64](t, 4); id != nil {
-			assertMatEqual(t, mat.T(id), id)
+			assertMatEqual(t, mat.Transpose(id), id)
 		}
 	})
 
@@ -731,13 +731,13 @@ func TestMatrixTranspose(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := mustNew(t, tc.in)
-			assertMat(t, mat.T(m), tc.want)
-			assertMat(t, mat.T(mat.T(m)), tc.in)
+			assertMat(t, mat.Transpose(m), tc.want)
+			assertMat(t, mat.Transpose(mat.Transpose(m)), tc.in)
 		})
 
 		t.Run(tc.name+"/view", func(t *testing.T) {
 			var got *mat.Mat[float64]
-			expectNoPanic(t, "Transpose", func() { got = mat.T(viewOf(t, tc.in)) })
+			expectNoPanic(t, "Transpose", func() { got = mat.Transpose(viewOf(t, tc.in)) })
 			if got != nil {
 				assertMat(t, got, tc.want)
 			}
@@ -891,7 +891,7 @@ func TestSliceRows(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got *mat.Mat[float64]
-			expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(mustNew(t, data), tc.start, tc.end) })
+			expectNoPanic(t, "SliceRows", func() { got = mustNew(t, data).SliceRows(tc.start, tc.end) })
 			if got != nil {
 				assertMat(t, got, tc.want)
 			}
@@ -899,7 +899,7 @@ func TestSliceRows(t *testing.T) {
 
 		t.Run(tc.name+"/view", func(t *testing.T) {
 			var got *mat.Mat[float64]
-			expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(viewOf(t, data), tc.start, tc.end) })
+			expectNoPanic(t, "SliceRows", func() { got = viewOf(t, data).SliceRows(tc.start, tc.end) })
 			if got != nil {
 				assertMat(t, got, tc.want)
 			}
@@ -911,7 +911,7 @@ func TestSliceRows(t *testing.T) {
 		m := mustNew(t, [][]int32{{10, 20}, {30, 40}, {50, 60}})
 
 		var got *mat.Mat[int32]
-		expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(m, 2, 3) })
+		expectNoPanic(t, "SliceRows", func() { got = m.SliceRows(2, 3) })
 		if got == nil {
 			return
 		}
@@ -927,14 +927,14 @@ func TestSliceRows(t *testing.T) {
 		}
 
 		// Rows outside the slice must be untouched.
-		assertMat(t, mat.SliceRows(m, 1, 1), [][]int32{{10, 20}})
+		assertMat(t, m.SliceRows(1, 1), [][]int32{{10, 20}})
 	})
 
 	t.Run("shares data with source view", func(t *testing.T) {
 		v := viewOf(t, [][]int{{1, 2}, {3, 4}, {5, 6}})
 
 		var got *mat.Mat[int]
-		expectNoPanic(t, "SliceRows", func() { got = mat.SliceRows(v, 2, 3) })
+		expectNoPanic(t, "SliceRows", func() { got = v.SliceRows(2, 3) })
 		if got == nil {
 			return
 		}
@@ -963,7 +963,7 @@ func TestSliceRows(t *testing.T) {
 		}
 
 		for _, tc := range cases {
-			expectPanic(t, "SliceRows "+tc.name, func() { mat.SliceRows(m, tc.start, tc.end) })
+			expectPanic(t, "SliceRows "+tc.name, func() { m.SliceRows(tc.start, tc.end) })
 		}
 	})
 }
@@ -1367,7 +1367,7 @@ func cloneOf[T number.Num](t *testing.T, m *mat.Mat[T]) *mat.Mat[T] {
 	t.Helper()
 
 	var c *mat.Mat[T]
-	expectNoPanic(t, "Clone", func() { c = m.Clone() })
+	expectNoPanic(t, "Clone", func() { c = mat.Clone(m) })
 
 	return c
 }

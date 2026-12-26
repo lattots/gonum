@@ -9,21 +9,16 @@ func Add[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.m != m2.m || m1.n != m2.n {
 		panic(ErrShape)
 	}
+	res := newLike(m1)
+	zipInto(res, m1, m2, addRows)
+	return res
+}
 
-	data := make([]T, m1.m*m1.n)
-	for r := range m1.m {
-		for c := range m1.n {
-			v1 := m1.data[r*m1.stride+c]
-			v2 := m2.data[r*m2.stride+c]
-			data[r*m1.n+c] = v1 + v2
-		}
-	}
-
-	return &Mat[T]{
-		m:      m1.m,
-		n:      m1.n,
-		stride: m1.n,
-		data:   data,
+func addRows[T number.Num](dst, row1, row2 []T) {
+	row2 = row2[:len(row1)]
+	dst = dst[:len(row1)]
+	for c := range row1 {
+		dst[c] = row1[c] + row2[c]
 	}
 }
 
@@ -32,21 +27,16 @@ func Sub[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.m != m2.m || m1.n != m2.n {
 		panic(ErrShape)
 	}
+	res := newLike(m1)
+	zipInto(res, m1, m2, subRows)
+	return res
+}
 
-	data := make([]T, m1.m*m1.n)
-	for r := range m1.m {
-		for c := range m1.n {
-			v1 := m1.data[r*m1.stride+c]
-			v2 := m2.data[r*m2.stride+c]
-			data[r*m1.n+c] = v1 - v2
-		}
-	}
-
-	return &Mat[T]{
-		m:      m1.m,
-		n:      m1.n,
-		stride: m1.n,
-		data:   data,
+func subRows[T number.Num](dst, row1, row2 []T) {
+	row2 = row2[:len(row1)]
+	dst = dst[:len(row1)]
+	for c := range row1 {
+		dst[c] = row1[c] - row2[c]
 	}
 }
 
@@ -57,9 +47,10 @@ func SumRows[T number.Num](m *Mat[T]) *Mat[T] {
 	}
 
 	data := make([]T, m.n)
-	for r := 0; r < m.m; r++ {
-		for c := 0; c < m.n; c++ {
-			data[c] += m.data[r*m.stride+c]
+	for r := range m.m {
+		rowData := m.data[r*m.stride : r*m.stride+m.n]
+		for c := range m.n {
+			data[c] += rowData[c]
 		}
 	}
 
@@ -78,9 +69,10 @@ func SumColumns[T number.Num](m *Mat[T]) *Mat[T] {
 	}
 
 	data := make([]T, m.m)
-	for r := 0; r < m.m; r++ {
-		for c := 0; c < m.n; c++ {
-			data[r] += m.data[r*m.stride+c]
+	for r := range m.m {
+		rowData := m.data[r*m.stride : r*m.stride+m.n]
+		for c := range m.n {
+			data[r] += rowData[c]
 		}
 	}
 
@@ -101,8 +93,9 @@ func AddRowVector[T number.Num](m, row *Mat[T]) *Mat[T] {
 
 	data := make([]T, m.m*m.n)
 	for r := range m.m {
+		rowData := m.data[r*m.stride : r*m.stride+m.n]
 		for c := range m.n {
-			v1 := m.data[r*m.stride+c]
+			v1 := rowData[c]
 			v2 := row.data[c]
 			data[r*m.n+c] = v1 + v2
 		}
@@ -125,8 +118,9 @@ func AddColVector[T number.Num](m, col *Mat[T]) *Mat[T] {
 
 	data := make([]T, m.m*m.n)
 	for r := range m.m {
+		rowData := m.data[r*m.stride : r*m.stride+m.n]
 		for c := range m.n {
-			v1 := m.data[r*m.stride+c]
+			v1 := rowData[c]
 			v2 := col.data[r*col.stride]
 			data[r*m.n+c] = v1 + v2
 		}

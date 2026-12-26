@@ -43,7 +43,7 @@ func TestVectorNorm(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got float64
-			expectNoPanic(t, "Norm", func() { got = tc.v(t).Norm() })
+			expectNoPanic(t, "Norm", func() { got = mat.Norm(tc.v(t)) })
 			if !approxEqual(got, tc.want) {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
@@ -51,14 +51,14 @@ func TestVectorNorm(t *testing.T) {
 	}
 
 	t.Run("int", func(t *testing.T) {
-		if got := mustNew(t, [][]int{{3, 4}}).Norm(); got != 5 {
+		if got := mat.Norm(mustNew(t, [][]int{{3, 4}})); got != 5 {
 			t.Errorf("got %v, want 5", got)
 		}
 	})
 
 	t.Run("non-vector panics", func(t *testing.T) {
 		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
-		expectPanicErr(t, "Norm of 2x2", mat.ErrNotVector, func() { m.Norm() })
+		expectPanicErr(t, "Norm of 2x2", mat.ErrNotVector, func() { mat.Norm(m) })
 	})
 }
 
@@ -82,7 +82,7 @@ func TestVectorNormalize(t *testing.T) {
 			}
 
 			assertMat(t, got, tc.want)
-			if l := got.Norm(); !approxEqual(l, 1) {
+			if l := mat.Norm(got); !approxEqual(l, 1) {
 				t.Errorf("normalized length = %v, want 1", l)
 			}
 		})
@@ -277,7 +277,7 @@ func TestCosineSimilarity(t *testing.T) {
 	})
 
 	t.Run("row and column", func(t *testing.T) {
-		row := mat.T(mustNew(t, v1Data))
+		row := mat.Transpose(mustNew(t, v1Data))
 
 		var got float64
 		expectNoPanic(t, "CosineSimilarity", func() {

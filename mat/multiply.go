@@ -29,25 +29,38 @@ func Mul[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	return res
 }
 
-// dotSerialAccumulate computes res += m1 * m2.
 func mulSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
-	for i := 0; i < res.m; i++ {
-		resRow := res.data[i*res.stride : i*res.stride+res.n]
-		m1Row := m1.data[i*m1.stride : i*m1.stride+m1.n]
+	K := m1.n
+	for r := range m1.m {
+		row1 := m1.data[r*m1.stride : r*m1.stride+K]
+		dst := res.data[r*res.stride : r*res.stride+res.n]
+		n := len(dst)
 
-		for m1i, m1v := range m1Row {
-			m2Row := m2.data[m1i*m2.stride : m1i*m2.stride+m2.n]
-
-			for m2i, m2v := range m2Row {
-				resRow[m2i] += m1v * m2v
+		k := 0
+		for ; k+4 <= K; k += 4 {
+			a0, a1, a2, a3 := row1[k], row1[k+1], row1[k+2], row1[k+3]
+			b0 := m2.data[k*m2.stride:][:n]
+			b1 := m2.data[(k+1)*m2.stride:][:n]
+			b2 := m2.data[(k+2)*m2.stride:][:n]
+			b3 := m2.data[(k+3)*m2.stride:][:n]
+			for j := range dst {
+				dst[j] += a0*b0[j] + a1*b1[j] + a2*b2[j] + a3*b3[j]
+			}
+		}
+		// Leftover when K isn't a multiple of 4.
+		for ; k < K; k++ {
+			a := row1[k]
+			b := m2.data[k*m2.stride:][:n]
+			for j := range dst {
+				dst[j] += a * b[j]
 			}
 		}
 	}
 }
 
 func mulSerial[T number.Num](m1, m2, res *Mat[T]) {
-	for i := 0; i < res.m; i++ {
-		clear(res.data[i*res.stride : i*res.stride+res.n])
+	for r := range m1.m {
+		clear(res.data[r*res.stride : r*res.stride+res.n])
 	}
 
 	mulSerialAccumulate(m1, m2, res)
@@ -65,7 +78,7 @@ func mulParallel[T number.Num](m1, m2, res *Mat[T]) {
 	}
 
 	// Clear the result before accumulating partial products.
-	for i := 0; i < res.m; i++ {
+	for i := range res.m {
 		clear(res.data[i*res.stride : i*res.stride+res.n])
 	}
 
@@ -136,24 +149,16 @@ func MulElem[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.m != m2.m || m1.n != m2.n {
 		panic(ErrShape)
 	}
+	res := newLike(m1)
+	zipInto(res, m1, m2, mulRows)
+	return res
+}
 
-	data := make([]T, m1.m*m1.n)
-	for r := range m1.m {
-		m1RowStart := r * m1.stride
-		m2RowStart := r * m2.stride
-		resRowStart := r * m1.n
-		for c := range m1.n {
-			v1 := m1.data[m1RowStart+c]
-			v2 := m2.data[m2RowStart+c]
-			data[resRowStart+c] = v1 * v2
-		}
-	}
-
-	return &Mat[T]{
-		m:      m1.m,
-		n:      m1.n,
-		stride: m1.n,
-		data:   data,
+func mulRows[T number.Num](dst, row1, row2 []T) {
+	row2 = row2[:len(row1)]
+	dst = dst[:len(row1)]
+	for c := range row1 {
+		dst[c] = row1[c] * row2[c]
 	}
 }
 

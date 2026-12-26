@@ -167,9 +167,9 @@ func TestDot(t *testing.T) {
 	})
 }
 
-func TestVectorCrossProduct(t *testing.T) {
+func TestVectorCross(t *testing.T) {
 	t.Run("column vectors", func(t *testing.T) {
-		got := mat.CrossProduct(
+		got := mat.Cross(
 			mustNew(t, [][]float64{{1}, {2}, {3}}),
 			mustNew(t, [][]float64{{4}, {5}, {6}}),
 		)
@@ -177,7 +177,7 @@ func TestVectorCrossProduct(t *testing.T) {
 	})
 
 	t.Run("row vectors", func(t *testing.T) {
-		got := mat.CrossProduct(
+		got := mat.Cross(
 			mustNew(t, [][]int{{1, 0, 0}}),
 			mustNew(t, [][]int{{0, 1, 0}}),
 		)
@@ -188,13 +188,13 @@ func TestVectorCrossProduct(t *testing.T) {
 		a := mustNew(t, [][]float64{{2}, {-1}, {5}})
 		b := mustNew(t, [][]float64{{0.5}, {3}, {-2}})
 
-		assertMatEqual(t, mat.CrossProduct(a, b), mat.Scale(mat.CrossProduct(b, a), -1))
+		assertMatEqual(t, mat.Cross(a, b), mat.Scale(mat.Cross(b, a), -1))
 	})
 
 	t.Run("column views", func(t *testing.T) {
 		var got *mat.Mat[float64]
-		expectNoPanic(t, "CrossProduct", func() {
-			got = mat.CrossProduct(
+		expectNoPanic(t, "Cross", func() {
+			got = mat.Cross(
 				viewOf(t, [][]float64{{1}, {2}, {3}}),
 				viewOf(t, [][]float64{{4}, {5}, {6}}),
 			)
@@ -209,14 +209,14 @@ func TestVectorCrossProduct(t *testing.T) {
 		v3 := mustNew(t, [][]float64{{1}, {2}, {3}})
 		v4 := mustNew(t, [][]float64{{1}, {2}, {3}, {4}})
 
-		expectPanic(t, "CrossProduct 2D", func() { mat.CrossProduct(v2, v2) })
-		expectPanic(t, "CrossProduct 4D", func() { mat.CrossProduct(v4, v4) })
-		expectPanic(t, "CrossProduct 3D x 2D", func() { mat.CrossProduct(v3, v2) })
+		expectPanic(t, "Cross 2D", func() { mat.Cross(v2, v2) })
+		expectPanic(t, "Cross 4D", func() { mat.Cross(v4, v4) })
+		expectPanic(t, "Cross 3D x 2D", func() { mat.Cross(v3, v2) })
 
 		// A 2x2 matrix also has M+N-1 == 3, but it is not a vector.
 		m := mustNew(t, [][]float64{{1, 2}, {3, 4}})
-		expectPanic(t, "CrossProduct 2x2 matrix first", func() { mat.CrossProduct(m, v3) })
-		expectPanic(t, "CrossProduct 2x2 matrix second", func() { mat.CrossProduct(v3, m) })
+		expectPanic(t, "Cross 2x2 matrix first", func() { mat.Cross(m, v3) })
+		expectPanic(t, "Cross 2x2 matrix second", func() { mat.Cross(v3, m) })
 	})
 }
 

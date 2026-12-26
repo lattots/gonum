@@ -73,9 +73,9 @@ func dotF64[T number.Num](v1, v2 *Mat[T]) float64 {
 	return sum
 }
 
-func CrossProduct[T number.Num](v1, v2 *Mat[T]) *Mat[T] {
+func Cross[T number.Num](v1, v2 *Mat[T]) *Mat[T] {
 	if !v1.IsVector() || !v2.IsVector() || v1.vecLen() != 3 || v2.vecLen() != 3 {
-		panic("cross product is only defined for 3-dimensional vectors")
+		panic("mat: cross product is only defined for 3-dimensional vectors")
 	}
 
 	a0, a1, a2 := v1.vecAt(1), v1.vecAt(2), v1.vecAt(3)

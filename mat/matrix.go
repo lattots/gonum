@@ -14,10 +14,14 @@ type Mat[T number.Num] struct {
 	data   []T
 }
 
+// At returns the element at row i, column j. Indices are 1-based. At panics
+// with ErrIndexOutOfRange if i or j is outside the matrix.
 func (m *Mat[T]) At(i, j int) T {
 	return m.data[m.index(i, j)]
 }
 
+// Set sets the element at row i, column j to val. Indices are 1-based. Set
+// panics with ErrIndexOutOfRange if i or j is outside the matrix.
 func (m *Mat[T]) Set(i, j int, val T) {
 	m.data[m.index(i, j)] = val
 }
@@ -32,6 +36,7 @@ func (m *Mat[T]) index(i, j int) int {
 	return (i-1)*m.stride + (j - 1)
 }
 
+// Dims returns the number of rows and columns of m.
 func (m *Mat[T]) Dims() (rows, cols int) {
 	return m.m, m.n
 }
@@ -53,11 +58,15 @@ func (m *Mat[T]) Row(i int) []T {
 	return m.data[i*m.stride : i*m.stride+m.n : i*m.stride+m.n]
 }
 
+// RawData returns the slice backing m and its row stride. The element at
+// 1-based row i, column j is data[(i-1)*stride+(j-1)]. The slice is shared
+// with m, and for a view it also holds the parent's elements between rows, so
+// index it with stride rather than ranging over it.
 func (m *Mat[T]) RawData() (data []T, stride int) {
 	return m.data, m.stride
 }
 
-// Transpose a matrix. Allocates a new matrix.
+// Transpose returns a new matrix that is the transpose of m.
 func Transpose[T number.Num](m *Mat[T]) *Mat[T] {
 	data := make([]T, m.m*m.n)
 
@@ -77,6 +86,8 @@ func Transpose[T number.Num](m *Mat[T]) *Mat[T] {
 	}
 }
 
+// String formats m as its dimensions followed by its rows. Matrices with more
+// than three rows or columns are abbreviated with "...".
 func (m *Mat[T]) String() string {
 	var sb strings.Builder
 
@@ -128,8 +139,11 @@ func formatElement[T number.Num](val T) string {
 	}
 }
 
-// Slice creates a view of a submatrix without copying the underlying data.
-// Coordinates are 1-based and inclusive.
+// Slice returns a view of rows rowStart to rowEnd and columns colStart to
+// colEnd of m. Indices are 1-based and both ends are inclusive, so
+// m.Slice(1, 2, 1, 2) is the top-left 2×2 block. The view shares data with m:
+// changes through either are visible in the other. Slice panics if a range is
+// outside m or its start is after its end.
 func (m *Mat[T]) Slice(
 	rowStart, rowEnd int,
 	colStart, colEnd int,
@@ -172,6 +186,7 @@ func Clone[T number.Num](m *Mat[T]) *Mat[T] {
 	}
 }
 
+// Scale returns a new matrix with every element of m multiplied by scalar.
 func Scale[T number.Num](m *Mat[T], scalar T) *Mat[T] {
 	res := newLike(m)
 	mapInto(res, m, func(dst, src []T) {
@@ -183,6 +198,7 @@ func Scale[T number.Num](m *Mat[T], scalar T) *Mat[T] {
 	return res
 }
 
+// AddScalar returns a new matrix with scalar added to every element of m.
 func AddScalar[T number.Num](m *Mat[T], scalar T) *Mat[T] {
 	res := newLike(m)
 	mapInto(res, m, func(dst, src []T) {
@@ -194,6 +210,7 @@ func AddScalar[T number.Num](m *Mat[T], scalar T) *Mat[T] {
 	return res
 }
 
+// Map returns a new matrix with fn applied to every element of m.
 func Map[T number.Num](m *Mat[T], fn func(T) T) *Mat[T] {
 	res := newLike(m)
 	mapInto(res, m, func(dst, src []T) {
@@ -205,7 +222,7 @@ func Map[T number.Num](m *Mat[T], fn func(T) T) *Mat[T] {
 	return res
 }
 
-// Min returns the smallest value in the matrix. NaN propagates.
+// Min returns the smallest element of m, or NaN if any element is NaN.
 func Min[T number.Num](m *Mat[T]) T {
 	if len(m.data) == 0 {
 		panic(ErrZeroLength)
@@ -232,7 +249,7 @@ func Min[T number.Num](m *Mat[T]) T {
 	return curMin
 }
 
-// Max returns the greatest value in the matrix. NaN propagates.
+// Max returns the greatest element of m, or NaN if any element is NaN.
 func Max[T number.Num](m *Mat[T]) T {
 	if len(m.data) == 0 {
 		panic(ErrZeroLength)
@@ -259,14 +276,16 @@ func Max[T number.Num](m *Mat[T]) T {
 	return curMax
 }
 
-// SliceRows creates a view of the rows in a submatrix without copying the underlying data.
-// Coordinates are 1-based and inclusive.
+// SliceRows returns a view of rows start to end of m, with all columns.
+// Indices are 1-based and both ends are inclusive. The view shares data with
+// m. SliceRows panics if the range is outside m or start is after end.
 func (m *Mat[T]) SliceRows(start, end int) *Mat[T] {
 	return m.Slice(start, end, 1, m.n)
 }
 
-// GetRows creates a new matrix from the rows at specified indices in the source matrix.
-// Indices are 1-based.
+// GetRows returns a new matrix made of copies of the rows of m at the given
+// 1-based indices, in the order given. Indices may repeat. GetRows panics if
+// indices is empty or an index is outside m.
 func GetRows[T number.Num](m *Mat[T], indices []int) *Mat[T] {
 	if len(indices) == 0 {
 		panic("mat: indices slice cannot be empty")
@@ -298,7 +317,8 @@ func GetRows[T number.Num](m *Mat[T], indices []int) *Mat[T] {
 	}
 }
 
-// Equal checks if two matrices are equal. Returns false for matrices with inconsistent shapes.
+// Equal reports whether m1 and m2 have the same shape and exactly equal
+// elements. As with ==, NaN never equals anything.
 func Equal[T number.Num](m1, m2 *Mat[T]) bool {
 	if m1.m != m2.m || m1.n != m2.n {
 		return false
@@ -318,9 +338,18 @@ func Equal[T number.Num](m1, m2 *Mat[T]) bool {
 	return true
 }
 
-// EqualApprox checks if two matrices are equal to within tolerance.
-// Returns false for matrices with inconsistent shapes.
-// Returns false if any value is negative or positive infity (math.IsInf).
+// EqualApprox reports whether m1 and m2 have the same shape and every pair of
+// corresponding elements a, b satisfies
+//
+//	|a-b| <= tol * max(1, |a|, |b|)
+//
+// so tol is an absolute tolerance for elements with magnitude below 1 and a
+// relative one above it.
+//
+// Elements that are exactly equal always match, including infinities of the
+// same sign. An infinity never matches a finite value or the opposite
+// infinity, even with an infinite tol. NaN never matches anything, including
+// another NaN. Matrices of different shapes are not equal.
 func EqualApprox[T number.Float](m1, m2 *Mat[T], tol T) bool {
 	if m1.m != m2.m || m1.n != m2.n {
 		return false

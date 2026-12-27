@@ -7,6 +7,9 @@ import (
 	"github.com/lattots/gonum/number"
 )
 
+// New returns a matrix with a copy of data, one inner slice per row. It
+// returns ErrZeroLength if data or its first row is empty and ErrShape if the
+// rows have different lengths.
 func New[T number.Num](data [][]T) (*Mat[T], error) {
 	if len(data) == 0 || len(data[0]) == 0 {
 		return nil, ErrZeroLength
@@ -28,6 +31,8 @@ func New[T number.Num](data [][]T) (*Mat[T], error) {
 	return &m, nil
 }
 
+// Zeros returns an m×n matrix of zeros. It panics with ErrZeroLength if m or
+// n is less than 1.
 func Zeros[T number.Num](m, n int) *Mat[T] {
 	if m <= 0 || n <= 0 {
 		panic(ErrZeroLength)
@@ -43,6 +48,8 @@ func Zeros[T number.Num](m, n int) *Mat[T] {
 	}
 }
 
+// Ones returns an m×n matrix of ones. It panics with ErrZeroLength if m or n
+// is less than 1.
 func Ones[T number.Num](m, n int) *Mat[T] {
 	if m <= 0 || n <= 0 {
 		panic(ErrZeroLength)
@@ -61,8 +68,9 @@ func Ones[T number.Num](m, n int) *Mat[T] {
 	}
 }
 
-// Random creates a matrix with random values from range lo-hi.
-// Pass nil for r to use a random seed.
+// Random returns an m×n matrix of values drawn uniformly from [lo, hi), using
+// r, or a randomly seeded generator if r is nil. It panics with ErrZeroLength
+// if m or n is less than 1, and if lo and hi are not finite with lo < hi.
 func Random[T number.Num](m, n int, lo, hi T, r *rand.Rand) *Mat[T] {
 	if m <= 0 || n <= 0 {
 		panic(ErrZeroLength)
@@ -108,7 +116,8 @@ func Random[T number.Num](m, n int, lo, hi T, r *rand.Rand) *Mat[T] {
 	}
 }
 
-// Identity creates an identity matrix with mxm dimensions. Panics if m < 1.
+// Identity returns the m×m identity matrix. It panics with ErrZeroLength if m
+// is less than 1.
 func Identity[T number.Num](m int) *Mat[T] {
 	if m < 1 {
 		panic(ErrZeroLength)

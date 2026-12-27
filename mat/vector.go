@@ -6,11 +6,15 @@ import (
 	"github.com/lattots/gonum/number"
 )
 
+// IsVector reports whether m has exactly one row or one column. A 1×1 matrix
+// is a vector.
 func (m *Mat[T]) IsVector() bool {
 	return m.m == 1 || m.n == 1
 }
 
-// Norm calculates the Euclidean norm (length) of a column or row vector
+// Norm returns the Euclidean length of the row or column vector m, computed
+// without overflow or underflow for very large or small elements. It panics
+// with ErrNotVector if m is not a vector.
 func Norm[T number.Num](m *Mat[T]) float64 {
 	if !m.IsVector() {
 		panic(ErrNotVector)
@@ -34,7 +38,8 @@ func Norm[T number.Num](m *Mat[T]) float64 {
 	return norm
 }
 
-// Normalize scales a vector matrix to a length of 1. Panics if the length is 0.
+// Normalize returns the unit vector in the direction of m. It panics with
+// ErrNotVector if m is not a vector and ErrVecZeroLength if m has length 0.
 func Normalize[T number.Float](m *Mat[T]) *Mat[T] {
 	length := Norm(m)
 	if length == 0 {
@@ -46,7 +51,9 @@ func Normalize[T number.Float](m *Mat[T]) *Mat[T] {
 	})
 }
 
-// Dot calculates the dot product of two vectors. Panics if v1 and v2 aren't vectors with same dimensions.
+// Dot returns the dot product of the vectors v1 and v2, which may be rows or
+// columns. It panics with ErrNotVector if either is not a vector and ErrShape
+// if their lengths differ.
 func Dot[T number.Num](v1, v2 *Mat[T]) T {
 	if !v1.IsVector() || !v2.IsVector() {
 		panic(ErrNotVector)
@@ -73,6 +80,9 @@ func dotF64[T number.Num](v1, v2 *Mat[T]) float64 {
 	return sum
 }
 
+// Cross returns the cross product v1 × v2 of two 3-element vectors, with the
+// same orientation (row or column) as v1. It panics if either is not a vector
+// with 3 elements.
 func Cross[T number.Num](v1, v2 *Mat[T]) *Mat[T] {
 	if !v1.IsVector() || !v2.IsVector() || v1.vecLen() != 3 || v2.vecLen() != 3 {
 		panic("mat: cross product is only defined for 3-dimensional vectors")
@@ -93,6 +103,9 @@ func Cross[T number.Num](v1, v2 *Mat[T]) *Mat[T] {
 	}
 }
 
+// CosineSimilarity returns the cosine of the angle between the vectors v1 and
+// v2, from -1 to 1. It panics with ErrNotVector if either is not a vector,
+// ErrShape if their lengths differ and ErrVecZeroLength if either has length 0.
 func CosineSimilarity[T number.Num](v1, v2 *Mat[T]) float64 {
 	if !v1.IsVector() || !v2.IsVector() {
 		panic(ErrNotVector)

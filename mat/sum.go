@@ -4,7 +4,8 @@ import (
 	"github.com/lattots/gonum/number"
 )
 
-// Add m2 to m1 and return a new result matrix. Panics if dimensions differ.
+// Add returns the element-wise sum m1 + m2. It panics with ErrShape if their
+// dimensions differ.
 func Add[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.m != m2.m || m1.n != m2.n {
 		panic(ErrShape)
@@ -22,7 +23,8 @@ func addRows[T number.Num](dst, row1, row2 []T) {
 	}
 }
 
-// Subtract m2 from m1 and return a new result matrix. Panics if dimensions differ.
+// Sub returns the element-wise difference m1 - m2. It panics with ErrShape if
+// their dimensions differ.
 func Sub[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.m != m2.m || m1.n != m2.n {
 		panic(ErrShape)
@@ -40,7 +42,8 @@ func subRows[T number.Num](dst, row1, row2 []T) {
 	}
 }
 
-// SumRows collapses all rows into a single 1xN row vector.
+// SumRows adds the rows of an m×n matrix together and returns the result as a
+// 1×n row vector: element j is the sum of column j.
 func SumRows[T number.Num](m *Mat[T]) *Mat[T] {
 	if m.m <= 0 {
 		panic("mat: matrix must have at least one row to sum")
@@ -63,7 +66,8 @@ func SumRows[T number.Num](m *Mat[T]) *Mat[T] {
 	}
 }
 
-// SumColumns collapses all columns into a single Mx1 column vector.
+// SumColumns adds the columns of an m×n matrix together and returns the result
+// as an m×1 column vector: element i is the sum of row i.
 func SumColumns[T number.Num](m *Mat[T]) *Mat[T] {
 	if m.n <= 0 {
 		panic("mat: matrix must have at least one column to sum")
@@ -86,8 +90,8 @@ func SumColumns[T number.Num](m *Mat[T]) *Mat[T] {
 	}
 }
 
-// AddRowVector adds a 1xN row vector to every row of an MxN matrix.
-// Panics if the vector is not 1xN or if column counts mismatch.
+// AddRowVector returns a new matrix with the 1×n vector row added to every row
+// of the m×n matrix m. It panics with ErrShape if row is not 1×n.
 func AddRowVector[T number.Num](m, row *Mat[T]) *Mat[T] {
 	if row.m != 1 || row.n != m.n {
 		panic(ErrShape)
@@ -114,8 +118,8 @@ func AddRowVector[T number.Num](m, row *Mat[T]) *Mat[T] {
 	}
 }
 
-// AddColVector adds an Mx1 column vector to every column of an MxN matrix.
-// Panics if the vector is not Mx1 or if row counts mismatch.
+// AddColVector returns a new matrix with the m×1 vector col added to every
+// column of the m×n matrix m. It panics with ErrShape if col is not m×1.
 func AddColVector[T number.Num](m, col *Mat[T]) *Mat[T] {
 	if col.n != 1 || col.m != m.m {
 		panic(ErrShape)

@@ -12,6 +12,9 @@ const (
 	minParBlockCount = 4  // Minimum number of blocks for parallel multiplication
 )
 
+// Mul returns the matrix product m1·m2. It panics with ErrShape unless m1 has
+// as many columns as m2 has rows. Large products are computed in parallel
+// blocks, so float results can differ in the last bits from a naive loop.
 func Mul[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.n != m2.m {
 		panic(ErrShape)
@@ -145,6 +148,8 @@ func mulParallel[T number.Num](m1, m2, res *Mat[T]) {
 	wg.Wait()
 }
 
+// MulElem returns the element-wise (Hadamard) product of m1 and m2. It panics
+// with ErrShape if their dimensions differ.
 func MulElem[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 	if m1.m != m2.m || m1.n != m2.n {
 		panic(ErrShape)

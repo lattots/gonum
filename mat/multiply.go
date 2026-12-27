@@ -33,6 +33,7 @@ func Mul[T number.Num](m1, m2 *Mat[T]) *Mat[T] {
 }
 
 func mulSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
+	finite := finiteRows(m2)
 	K := m1.n
 	for r := range m1.m {
 		row1 := m1.data[r*m1.stride : r*m1.stride+K]
@@ -42,6 +43,10 @@ func mulSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
 		k := 0
 		for ; k+4 <= K; k += 4 {
 			a0, a1, a2, a3 := row1[k], row1[k+1], row1[k+2], row1[k+3]
+			if a0 == 0 && a1 == 0 && a2 == 0 && a3 == 0 &&
+				finite[k] && finite[k+1] && finite[k+2] && finite[k+3] {
+				continue
+			}
 			b0 := m2.data[k*m2.stride:][:n]
 			b1 := m2.data[(k+1)*m2.stride:][:n]
 			b2 := m2.data[(k+2)*m2.stride:][:n]
@@ -53,12 +58,29 @@ func mulSerialAccumulate[T number.Num](m1, m2, res *Mat[T]) {
 		// Leftover when K isn't a multiple of 4.
 		for ; k < K; k++ {
 			a := row1[k]
+			if a == 0 && finite[k] {
+				continue
+			}
 			b := m2.data[k*m2.stride:][:n]
 			for j := range dst {
 				dst[j] += a * b[j]
 			}
 		}
 	}
+}
+
+func finiteRows[T number.Num](m *Mat[T]) []bool {
+	ok := make([]bool, m.m)
+	for r := range m.m {
+		ok[r] = true
+		for _, v := range m.data[r*m.stride : r*m.stride+m.n] {
+			if v-v != 0 { // NaN or ±Inf
+				ok[r] = false
+				break
+			}
+		}
+	}
+	return ok
 }
 
 func mulSerial[T number.Num](m1, m2, res *Mat[T]) {

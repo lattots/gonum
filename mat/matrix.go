@@ -63,10 +63,9 @@ func Transpose[T number.Num](m *Mat[T]) *Mat[T] {
 
 	// Map old indices to transposed indices in the new matrix
 	for r := range m.m {
-		for c := range m.n {
-			oldIdx := r*m.stride + c
-			newIdx := c*m.m + r
-			data[newIdx] = m.data[oldIdx]
+		rowData := m.data[r*m.stride : r*m.stride+m.n]
+		for c := range rowData {
+			data[c*m.m+r] = rowData[c]
 		}
 	}
 
@@ -196,22 +195,14 @@ func AddScalar[T number.Num](m *Mat[T], scalar T) *Mat[T] {
 }
 
 func Map[T number.Num](m *Mat[T], fn func(T) T) *Mat[T] {
-	data := make([]T, m.m*m.n)
-	for r := range m.m {
-		rowData := m.data[r*m.stride : r*m.stride+m.n]
-		dst := data[r*m.n : r*m.n+m.n]
-		dst = dst[:len(rowData)]
-		for c := range rowData {
-			dst[c] = fn(rowData[c])
+	res := newLike(m)
+	mapInto(res, m, func(dst, src []T) {
+		dst = dst[:len(src)]
+		for c := range src {
+			dst[c] = fn(src[c])
 		}
-	}
-
-	return &Mat[T]{
-		m:      m.m,
-		n:      m.n,
-		stride: m.n,
-		data:   data,
-	}
+	})
+	return res
 }
 
 // Min returns the smallest value in the matrix. NaN propagates.
@@ -314,10 +305,11 @@ func Equal[T number.Num](m1, m2 *Mat[T]) bool {
 	}
 
 	for r := range m1.m {
-		m1RowData := m1.data[r*m1.stride : r*m1.stride+m1.n]
-		m2RowData := m2.data[r*m2.stride : r*m2.stride+m2.n]
-		for c := range m1.n {
-			if m1RowData[c] != m2RowData[c] {
+		row1 := m1.data[r*m1.stride : r*m1.stride+m1.n]
+		row2 := m2.data[r*m2.stride : r*m2.stride+m2.n]
+		row2 = row2[:len(row1)]
+		for c := range row1 {
+			if row1[c] != row2[c] {
 				return false
 			}
 		}
@@ -337,11 +329,12 @@ func EqualApprox[T number.Float](m1, m2 *Mat[T], tol T) bool {
 	tolF := float64(tol)
 
 	for r := range m1.m {
-		m1RowData := m1.data[r*m1.stride : r*m1.stride+m1.n]
-		m2RowData := m2.data[r*m2.stride : r*m2.stride+m2.n]
-		for c := range m1.n {
-			v1 := m1RowData[c]
-			v2 := m2RowData[c]
+		row1 := m1.data[r*m1.stride : r*m1.stride+m1.n]
+		row2 := m2.data[r*m2.stride : r*m2.stride+m2.n]
+		row2 = row2[:len(row1)]
+		for c := range row1 {
+			v1 := row1[c]
+			v2 := row2[c]
 			if !approxEqual(v1, v2, tolF) {
 				return false
 			}

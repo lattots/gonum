@@ -49,8 +49,9 @@ func SumRows[T number.Num](m *Mat[T]) *Mat[T] {
 	data := make([]T, m.n)
 	for r := range m.m {
 		rowData := m.data[r*m.stride : r*m.stride+m.n]
-		for c := range m.n {
-			data[c] += rowData[c]
+		dst := data[:len(rowData)]
+		for c := range rowData {
+			dst[c] += rowData[c]
 		}
 	}
 
@@ -69,11 +70,12 @@ func SumColumns[T number.Num](m *Mat[T]) *Mat[T] {
 	}
 
 	data := make([]T, m.m)
-	for r := range m.m {
-		rowData := m.data[r*m.stride : r*m.stride+m.n]
-		for c := range m.n {
-			data[r] += rowData[c]
+	for r := range data {
+		var sum T
+		for _, v := range m.data[r*m.stride : r*m.stride+m.n] {
+			sum += v
 		}
+		data[r] = sum
 	}
 
 	return &Mat[T]{
